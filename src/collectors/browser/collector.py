@@ -37,9 +37,15 @@ CREATE TABLE IF NOT EXISTS events (
 
 
 class BrowserCollector:
-    def __init__(self, config: CollectorConfig, buffer: DoubleBuffer[Event]) -> None:
+    def __init__(
+        self, config: CollectorConfig, buffer: DoubleBuffer[Event] | None = None
+    ) -> None:
         self.config = config
-        self.buffer = buffer
+        # 默认 buffer：满时按停留时长驱逐（丢短停留 = 大概率分页/跳过）
+        self.buffer = buffer or DoubleBuffer[Event](
+            config.buffer_capacity,
+            evict_key=lambda e: e.duration_ms or 0,
+        )
         self._con = sqlite3.connect(config.db_path)
         self._con.executescript(_SCHEMA)
         self._con.commit()
