@@ -17,7 +17,12 @@ T = TypeVar("T")
 class DoubleBuffer(Generic[T]):
     def __init__(self, capacity: int) -> None:
         if capacity < 2:
-            raise ValueError("capacity >= 2")
+            # 双缓冲需要 active+flushing 两块，容量 <2 违背设计意图
+            # （capacity=1 技术上可跑，但无重叠余量，失去双缓冲意义）
+            raise ValueError(
+                f"capacity must be >= 2 (double buffer needs active+flushing "
+                f"headroom), got {capacity}"
+            )
         self._capacity = capacity
         self._lock = threading.Lock()
         self._active: list[T] = []
