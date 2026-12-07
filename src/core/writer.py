@@ -37,6 +37,9 @@ CREATE INDEX IF NOT EXISTS idx_events_subject ON events(subject_type, subject_na
 class EventWriter:
     def __init__(self, db_path: str | Path) -> None:
         self._con = sqlite3.connect(str(db_path))
+        # WAL：允许写入进程与 MCP 读取进程并发；busy_timeout 避免瞬时锁冲突
+        self._con.execute("PRAGMA journal_mode=WAL")
+        self._con.execute("PRAGMA busy_timeout=5000")
         self._con.executescript(_SCHEMA)
         self._con.commit()
 

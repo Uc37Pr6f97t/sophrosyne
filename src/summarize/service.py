@@ -32,6 +32,7 @@ def query_events(
     sql += " ORDER BY ts DESC LIMIT ?"
     params.append(int(limit))
     con = sqlite3.connect(str(db_path))
+    con.execute("PRAGMA busy_timeout=5000")
     try:
         con.row_factory = sqlite3.Row
         return [dict(r) for r in con.execute(sql, params).fetchall()]
@@ -56,6 +57,7 @@ def put_report(db_path: str, day: str, narrative: str, origin: str = "agent") ->
 
 def list_days(db_path: str) -> list[str]:
     con = sqlite3.connect(str(db_path))
+    con.execute("PRAGMA busy_timeout=5000")
     try:
         rows = con.execute(
             "SELECT DISTINCT substr(ts,1,10) FROM events ORDER BY 1"

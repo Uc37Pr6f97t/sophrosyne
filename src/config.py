@@ -20,3 +20,10 @@ class CollectorConfig(BaseModel):
     ws_token: str = Field(
         default_factory=lambda: os.environ.get("SOPHROSYNE_WS_TOKEN", "dev-token")
     )
+
+    # ── MCP 取出接口（streamable-http，localhost）──
+    mcp_host: str = "127.0.0.1"
+    mcp_port: int = 8766
+    mcp_token: str = Field(
+        default_factory=lambda: os.environ.get("SOPHROSYNE_MCP_TOKEN", "dev-token")
+    )

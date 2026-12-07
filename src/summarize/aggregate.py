@@ -68,6 +68,7 @@ def aggregate_range(
     if group_by not in _GROUP_COL:
         raise ValueError(f"group_by must be one of {list(_GROUP_COL)}")
     con = sqlite3.connect(str(db_path))
+    con.execute("PRAGMA busy_timeout=5000")
     try:
         rows = con.execute(
             "SELECT subject_type, subject_name, source, ts, duration_ms, duration_kind "
