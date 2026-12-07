@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Sophrosyne Attention Collector",
-  "version": "0.1.0",
-  "description": "采集前台可见浏览时长（attention），发送到本地 Sophrosyne 服务",
-  "permissions": ["tabs", "webNavigation", "storage", "idle", "alarms", "windows"],
-  "host_permissions": ["http://127.0.0.1:8765/*"],
+  "version": "0.2.0",
+  "description": "采集前台可见浏览时长（attention），可选采集页面主题/正文，发送到本地服务",
+  "permissions": ["tabs", "webNavigation", "storage", "idle", "alarms", "windows", "scripting"],
+  "host_permissions": ["http://127.0.0.1:8765/*", "<all_urls>"],
   "background": { "service_worker": "background.js" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
   "action": { "default_title": "Sophrosyne" }
 }

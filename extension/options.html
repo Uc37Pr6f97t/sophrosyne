@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>Sophrosyne 设置</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 560px; margin: 24px; line-height: 1.6; }
+    select, textarea { width: 100%; padding: 6px; font-size: 14px; }
+    .hint { color: #666; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h3>内容采集挡位</h3>
+  <select id="level">
+    <option value="0">L0 · 仅标题/URL/时长（最省，不采内容）</option>
+    <option value="1">L1 · 主题摘要（描述 + 小标题 + 选中文本，推荐）</option>
+    <option value="2">L2 · 全文（正文 ≤3000 字；敏感域仍强制 L0）</option>
+  </select>
+  <p class="hint">切换后对**新打开的页面**生效（已开页面需刷新）。</p>
+
+  <h3>敏感域名黑名单</h3>
+  <p class="hint">每行一个，命中则强制 L0（不采集任何内容）。邮箱/银行/支付等建议保留。</p>
+  <textarea id="denylist" rows="8"></textarea>
+
+  <p><button id="save">保存</button> <span id="status" class="hint"></span></p>
+  <script src="options.js"></script>
+</body>
+</html>

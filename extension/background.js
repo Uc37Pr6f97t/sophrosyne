@@ -12,6 +12,58 @@ let reconnectTimer = null;
 let current = null; // { tabId, url, title, startedAt }
 let idleState = "active";
 
+// ── 内容采集（多挡位）：页面加载完成时 scripting 抽取，按 URL 缓存 ──
+const pageCache = {}; // url -> data
+let cfg = { level: 1, denylist: [] };
+chrome.storage.local.get({ level: 1, denylist: [] }, (c) => {
+  cfg.level = c.level; cfg.denylist = c.denylist || [];
+});
+chrome.storage.onChanged.addListener((ch) => {
+  if (ch.level) cfg.level = ch.level.newValue;
+  if (ch.denylist) cfg.denylist = ch.denylist.newValue;
+});
+
+function hostOfStr(u) { try { return new URL(u).hostname || ""; } catch (_) { return ""; } }
+function isDenied(host) { return (cfg.denylist || []).some((d) => d && host.includes(d)); }
+
+async function extractInTab(tabId, url) {
+  if (cfg.level <= 0) return;
+  if (isDenied(hostOfStr(url))) return;
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId },
+      args: [cfg.level],
+      func: (level) => {
+        const MAX_DESC = 400, MAX_HEADINGS = 10, MAX_TEXT = 3000, MAX_SEL = 400;
+        const out = {};
+        const md = document.querySelector('meta[name="description"]');
+        if (md && md.content) out.description = md.content.slice(0, MAX_DESC);
+        const heads = Array.from(document.querySelectorAll("h1,h2,h3"))
+          .map((e) => (e.innerText || "").trim()).filter(Boolean)
+          .slice(0, MAX_HEADINGS).map((s) => s.slice(0, 100));
+        if (heads.length) out.headings = heads;
+        const sel = (window.getSelection && window.getSelection().toString().trim()) || "";
+        if (sel) out.selection = sel.slice(0, MAX_SEL);
+        if (level >= 2 && document.body) out.text = (document.body.innerText || "").slice(0, MAX_TEXT);
+        return out;
+      },
+    });
+    if (res && res.result) {
+      pageCache[url] = res.result; // 按 URL 缓存，规避标签切换时序
+      const keys = Object.keys(pageCache);
+      if (keys.length > 300) delete pageCache[keys[0]];
+    }
+  } catch (e) { /* 受限页面注入失败，忽略 */ }
+}
+
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status === "complete" && tab && tab.url) extractInTab(tabId, tab.url);
+});
+// 主要触发：webNavigation 事件可靠（attention 段即靠它），页面加载完成时抽取内容
+chrome.webNavigation.onCompleted.addListener((d) => {
+  if (d.frameId === 0 && d.url) extractInTab(d.tabId, d.url);
+});
+
 const now = () => Date.now();
 
 function detectBrowser() {
@@ -23,6 +75,14 @@ function detectBrowser() {
 
 function hostOf(u) {
   try { return new URL(u).hostname || ""; } catch (_) { return ""; }
+}
+
+// 结算事件时构造 meta：基础字段 + 命中的页面内容（按 URL 查缓存）
+function buildMeta(forUrl) {
+  const base = { url: forUrl, transition: 0, browser: detectBrowser() };
+  const c = pageCache[forUrl];
+  if (c) Object.assign(base, c);
+  return base;
 }
 
 function send(obj) {
@@ -72,7 +132,7 @@ async function finalize() {
       duration_ms: dur,
       duration_kind: "attention",
       subject: { type: "web", name: hostOf(current.url), title: current.title || "" },
-      meta: { url: current.url, transition: 0, browser: detectBrowser() },
+      meta: buildMeta(current.url),
       profile: "",
     });
   }
@@ -89,6 +149,7 @@ async function startIfActive() {
   if (current && current.tabId === tab.id && current.url === tab.url) return;
   await finalize();
   current = { tabId: tab.id, url: tab.url, title: tab.title || "", startedAt: now() };
+  extractInTab(tab.id, tab.url); // 段开始时也抽一次（webNavigation 路径的兜底）
 }
 
 async function onTransition() { await finalize(); await startIfActive(); }
@@ -128,7 +189,7 @@ async function flushPartial() {
       duration_ms: dur,
       duration_kind: "attention",
       subject: { type: "web", name: hostOf(current.url), title: current.title || "" },
-      meta: { url: current.url, transition: 0, browser: detectBrowser() },
+      meta: buildMeta(current.url),
       profile: "",
     });
     current.startedAt = now();

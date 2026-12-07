@@ -26,7 +26,8 @@ def query_events(
         where.append("ts >= ?"); params.append(ts_from)
     if ts_to:
         where.append("ts < ?"); params.append(ts_to)
-    sql = "SELECT id,source,event_id,ts,duration_ms,duration_kind,subject_type,subject_name,subject_title,profile FROM events"
+    sql = ("SELECT id,source,event_id,ts,duration_ms,duration_kind,subject_type,"
+           "subject_name,subject_title,meta_json,profile FROM events")
     if where:
         sql += " WHERE " + " AND ".join(where)
     sql += " ORDER BY ts DESC LIMIT ?"
@@ -35,7 +36,19 @@ def query_events(
     con.execute("PRAGMA busy_timeout=5000")
     try:
         con.row_factory = sqlite3.Row
-        return [dict(r) for r in con.execute(sql, params).fetchall()]
+        import json
+
+        rows = []
+        for r in con.execute(sql, params).fetchall():
+            d = dict(r)
+            if d.get("meta_json"):
+                try:
+                    d["meta"] = json.loads(d["meta_json"])
+                except Exception:
+                    d["meta"] = {}
+            d.pop("meta_json", None)
+            rows.append(d)
+        return rows
     finally:
         con.close()
 

@@ -21,6 +21,15 @@
 - `background.js` 顶部 `WS_URL` 的 `token=` 必须与服务端 `config.ws_token` 一致
   （服务端默认 `dev-token`，生产用环境变量 `SOPHROSYNE_WS_TOKEN` 覆盖）。
 
+## 内容采集挡位（多挡位可选）
+在扩展「选项」页（`edge://extensions` → Sophrosyne → 扩展选项）设置：
+- **L0**：仅标题/URL/时长（不采内容）
+- **L1（默认）**：+ meta 描述 + h1~h3 小标题 + 选中文本（截断）
+- **L2**：+ 正文 innerText（≤3000 字）
+- **敏感域名黑名单**：命中强制 L0（不采任何内容），邮箱/银行/支付等建议保留。
+- 说明：切换对**新打开页面**生效；内容写入事件的 `meta`（description/headings/selection/text），不进表结构。
+- 权限提示：内容采集需要 `<all_urls>` 注入权限，安装时浏览器会提示"读取所有网站数据"。
+
 ## 已知限制（MVP）
 - MV3 service worker 会被回收，靠 `alarms` 心跳 + 重连维持；
 - 只覆盖装了扩展的浏览器；

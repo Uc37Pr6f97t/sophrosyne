@@ -53,6 +53,7 @@ CREATE INDEX idx_events_subject ON events(subject_type, subject_name);
 
 - `source` 枚举 + 每个 source 的 `meta_json` 字段 schema 在 `transport/protocol.py` 登记（pydantic 按 source 校验）；
 - **新增来源** = 新增 source 值 + 该源 meta 校验 + 一个 producer，**不改表、不改接收端**。
+- **browser-ext 的 meta（按采集挡位可选）**：`url`（必有）、`transition`、`browser`；`description`（meta 描述，L1+）、`headings`（h1~h3 列表，L1+）、`selection`（选中文本，L1+）、`text`（正文≤3000字，L2）。挡位与敏感域黑名单在扩展选项页配置，命中黑名单强制 L0。
 
 ## 2. 模块契约
 
