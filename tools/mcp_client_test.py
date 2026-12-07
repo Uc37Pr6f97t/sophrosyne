@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""MCP 鑱旇皟锛氳繛鎺ユ湰鍦?MCP server锛屽垪宸ュ叿骞惰皟鐢?aggregate/list_days/get_report銆?
-鐢ㄦ硶锛歱ython tools/mcp_client_test.py [http://127.0.0.1:8766/mcp] [token]
+"""MCP 联调：连接本地 MCP server，列工具并调用 aggregate/list_days/get_report。
+
+用法：python tools/mcp_client_test.py [http://127.0.0.1:8766/mcp] [token]
 """
 import asyncio
 import sys

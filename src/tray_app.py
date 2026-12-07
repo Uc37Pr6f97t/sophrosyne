@@ -22,16 +22,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 PY = sys.executable
 
-from appconfig import load_config  # noqa: E402
+from appconfig import load_tray_runtime  # noqa: E402
 from core.maintenance import purge_old_events  # noqa: E402
 
-cfg = load_config()
+rt = load_tray_runtime()
 CREATE_NO_WINDOW = 0x08000000
-DBDIR = (ROOT / cfg.storage.db_path).parent
+DBDIR = (ROOT / rt.storage.db_path).parent
 DATA = DBDIR.parent
-LOGS = ROOT / cfg.storage.logs_dir
-REPORTS = ROOT / cfg.storage.reports_dir
-LOCK_PORT = cfg.tray.lock_port  # 单实例锁：占用该本地端口
+LOGS = ROOT / rt.storage.logs_dir
+REPORTS = ROOT / rt.storage.reports_dir
+LOCK_PORT = rt.tray.lock_port  # 单实例锁：占用该本地端口
 
 PROCS: dict[str, subprocess.Popen] = {}
 _lock_sock = None
@@ -140,9 +140,9 @@ def _quit() -> None:
 
 
 def _supervise() -> None:
-    """按 cfg.tray.supervisor_interval_s 巡检，子进程挂了自动重启。"""
+    """按 rt.tray.supervisor_interval_s 巡检，子进程挂了自动重启。"""
     while True:
-        time.sleep(cfg.tray.supervisor_interval_s)
+        time.sleep(rt.tray.supervisor_interval_s)
         for name, script in (("ingest", "src/main.py"), ("mcp", "src/mcp_main.py")):
             p = PROCS.get(name)
             if p is None or p.poll() is not None:
@@ -157,9 +157,9 @@ def _supervise() -> None:
 def purge_once() -> tuple[int, str | None]:
     """按保留期归档+清理过期事件（尽力而为，不抛）。"""
     try:
-        db = ROOT / cfg.storage.db_path
-        arch = ROOT / cfg.storage.archive_dir
-        return purge_old_events(str(db), cfg.storage.retention_days, str(arch))
+        db = ROOT / rt.storage.db_path
+        arch = ROOT / rt.storage.archive_dir
+        return purge_old_events(str(db), rt.storage.retention_days, str(arch))
     except Exception:
         return 0, None
 
@@ -167,7 +167,7 @@ def purge_once() -> tuple[int, str | None]:
 def _purge_loop() -> None:
     purge_once()  # 启动先跑一次
     while True:
-        time.sleep(cfg.tray.purge_interval_h * 3600)
+        time.sleep(rt.tray.purge_interval_h * 3600)
         purge_once()
 
 
@@ -188,7 +188,7 @@ def main() -> None:
     threading.Thread(target=_supervise, daemon=True).start()
     threading.Thread(target=_purge_loop, daemon=True).start()
 
-    _days = cfg.storage.retention_days
+    _days = rt.storage.retention_days
     menu = pystray.Menu(
         pystray.MenuItem(lambda _: "状态: " + _status_text(), None, enabled=False),
         pystray.Menu.SEPARATOR,

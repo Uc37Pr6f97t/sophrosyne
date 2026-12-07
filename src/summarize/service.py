@@ -13,8 +13,8 @@ from summarize.aggregate import Aggregator
 
 
 class Service:
-    def __init__(self, storage_cfg, report_cfg) -> None:
-        self.db = str(storage_cfg.db_path)
+    def __init__(self, db_path: str, report_cfg) -> None:
+        self.db = str(db_path)
         self.agg = Aggregator(report_cfg)
 
     def query_events(

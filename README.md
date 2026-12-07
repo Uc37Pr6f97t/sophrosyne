@@ -43,7 +43,7 @@ sophrosyne/
 
 ## 配置
 
-- **服务端配置**：编辑 `config/config.json`（首次自动从 `config.example.json` 生成；`config.json` 不入库）。启动时由 `src/appconfig.py` 加载并 pydantic 校验，**分组注入**给各组件——新增参数只改 JSON + 配置模型 + 组装处，业务代码不动。
+- **服务端配置**：编辑 `config/config.json`（首次自动从 `config.example.json` 生成；`config.json` 不入库）。启动时由 `src/appconfig.py` 加载并 pydantic 校验——**按进程各取所需**（`load_ws_runtime` / `load_mcp_runtime` / `load_tray_runtime`，互不因无关配置写错而起不来）。新增参数只改 JSON + 配置模型 + 组装处，业务代码不动。
 - **扩展连接**（host / port / token）：点扩展图标 → 弹窗「连接配置」填写；`python tools/show_config.py` 打印当前值照填。
 - **扩展采集策略/上限**（阈值、内容长度等）：连上后由服务端 **hello ack 下发**，不用手改扩展。
 

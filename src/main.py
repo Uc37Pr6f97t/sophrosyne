@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from appconfig import load_config
+from appconfig import load_ws_runtime
 from core.double_buffer import DoubleBuffer
 from core.events import Event
 from core.writer import EventWriter
@@ -12,12 +12,12 @@ from transport.receiver import Receiver
 
 
 async def amain() -> None:
-    cfg = load_config()
-    writer = EventWriter(cfg.storage.db_path)
+    rt = load_ws_runtime()
+    writer = EventWriter(rt.storage.db_path)
     buf: DoubleBuffer[Event] = DoubleBuffer(
-        cfg.storage.buffer_capacity, evict_key=lambda e: e.duration_ms or 0
+        rt.storage.buffer_capacity, evict_key=lambda e: e.duration_ms or 0
     )
-    receiver = Receiver(cfg.server.ws, cfg.storage.flush_interval_s, cfg.extension.policy(), buf, writer)
+    receiver = Receiver(rt.ws, rt.storage.flush_interval_s, rt.extension.policy(), buf, writer)
     await asyncio.gather(receiver.serve(), receiver.flush_loop())
 
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""椹卞姩鐪熷疄 Chrome 娴忚锛岄獙璇?attention 閲囬泦鈫掓湇鍔♀啋钀藉簱銆?""
+"""驱动真实 Chrome 浏览，验证 attention 采集→服务→落库。"""
 import asyncio
 import json
 import urllib.request
@@ -31,13 +31,13 @@ async def main() -> None:
             await cmd(mid, "Page.bringToFront")
             await cmd(mid + 100, "Page.navigate", {"url": url})
 
-        print("鈫?example.com")
+        print("→ example.com")
         await nav(10, "https://example.com/")
         await asyncio.sleep(6)
-        print("鈫?python.org")
+        print("→ python.org")
         await nav(20, "https://www.python.org/")
         await asyncio.sleep(6)
-        print("鈫?about:blank (finalize)")
+        print("→ about:blank (finalize)")
         await nav(30, "about:blank")
         await asyncio.sleep(3)
         print("done")

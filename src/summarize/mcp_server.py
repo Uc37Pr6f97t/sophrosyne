@@ -71,11 +71,11 @@ class _BearerTokenMiddleware:
         await self.app(scope, receive, send)
 
 
-def build_app(cfg):
-    """构造 Starlette app（streamable-http）。cfg=AppConfig。"""
+def build_app(rt):
+    """构造 Starlette app（streamable-http）。rt=McpRuntime（server.mcp + storage + report）。"""
     from summarize.service import Service
 
-    svc = Service(cfg.storage, cfg.report)
-    app = build_server(svc).streamable_http_app(host=cfg.server.mcp.host)
-    token = cfg.server.mcp.token
+    svc = Service(rt.storage.db_path, rt.report)
+    app = build_server(svc).streamable_http_app(host=rt.mcp.host)
+    token = rt.mcp.token
     return _BearerTokenMiddleware(app, token) if token else app

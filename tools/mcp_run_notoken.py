@@ -7,10 +7,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import uvicorn
 
-from appconfig import load_config
+from appconfig import load_mcp_runtime
 from summarize.mcp_server import build_app
 
 if __name__ == "__main__":
-    cfg = load_config()
-    cfg.server.mcp.token = ""  # dev: 关闭 token
-    uvicorn.run(build_app(cfg), host=cfg.server.mcp.host, port=cfg.server.mcp.port, log_level="warning")
+    rt = load_mcp_runtime()
+    rt.mcp.token = ""  # dev: 关闭 token
+    uvicorn.run(build_app(rt), host=rt.mcp.host, port=rt.mcp.port, log_level="warning")

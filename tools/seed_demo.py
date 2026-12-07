@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""鐢熸垚婕旂ず鏁版嵁锛堟祻瑙堝櫒 + App 澶氭簮锛夊埌 data/db/sophrosyne.db锛屼緵 MCP/鑱氬悎鑱旇皟銆?""
+"""生成演示数据（浏览器 + App 多源）到 data/db/sophrosyne.db，供 MCP/聚合联调。"""
 import sys
 from datetime import datetime
 from pathlib import Path

@@ -7,7 +7,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from appconfig import AppConfig, load_config
+from appconfig import (
+    AppConfig,
+    load_config,
+    load_mcp_runtime,
+    load_tray_runtime,
+    load_ws_runtime,
+)
 
 
 def test_load_example():
@@ -18,6 +24,19 @@ def test_load_example():
     assert cfg.storage.retention_days == 60
     assert cfg.report.tz_offset_hours == 8
     assert cfg.extension.policy()["max_text"] == 3000
+
+
+def test_per_consumer_loaders():
+    root = Path(__file__).resolve().parents[1]
+    ex = root / "config" / "config.example.json"
+    ws = load_ws_runtime(ex)
+    assert ws.ws.port == 8765 and ws.storage.buffer_capacity == 512 and ws.extension.policy()["idle_s"] == 60
+    mc = load_mcp_runtime(ex)
+    assert mc.mcp.port == 8766 and mc.report.tz_offset_hours == 8
+    tr = load_tray_runtime(ex)
+    assert tr.tray.lock_port == 8799 and tr.storage.retention_days == 60
+    # ISP：各 runtime 不暴露无关段
+    assert not hasattr(ws, "report") and not hasattr(mc, "tray") and not hasattr(tr, "mcp")
 
 
 def test_json_edit_reflected():

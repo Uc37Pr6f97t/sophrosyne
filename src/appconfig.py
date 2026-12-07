@@ -1,19 +1,28 @@
-"""配置加载（唯一入口）：从 JSON 文件读取并校验为强类型对象。
+"""配置加载（唯一入口）：从 JSON 读取 → 强类型校验。
 
-- 运营修改 `config/config.json`（不入库；首次缺失时从 `config.example.json` 复制生成）；
-- 代码不再读全局/环境，而是由 composition root（main/mcp_main/tray_app）加载后**注入**给组件；
-- 新增参数：在 JSON 与对应模型加字段 → 组装处多传一处，业务逻辑不动（OCP）。
+接口隔离（ISP）：
+- 每个进程只加载/校验**自己用到的那几段**配置，避免因无关段写错而起不来：
+  · load_ws_runtime()   → main.py（Ws 接入）：server.ws + storage + extension
+  · load_mcp_runtime()  → mcp_main.py（MCP 取出）：server.mcp + storage + report
+  · load_tray_runtime() → tray_app.py（托盘）：tray + storage
+  · load_config()       → 完整 AppConfig（仅工具/测试用）
+- 默认值统一来自 config/config.example.json（单一来源），用户 config.json 与之深合并。
+- 新增参数：example.json + 对应模型加字段；用到它的 loader 多取一处；业务逻辑不动。
 """
 from __future__ import annotations
 
 import json
 import os
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
+DEFAULT_PATH = "config/config.json"
 
+
+# ── 配置模型（纯 schema）──
 class WsCfg(BaseModel):
     host: str = "127.0.0.1"
     port: int = 8765
@@ -64,7 +73,6 @@ class ExtensionCfg(BaseModel):
     max_sel: int = 400
 
     def policy(self) -> dict:
-        """hello ack 下发给扩展的策略/上限（不含用户偏好）。"""
         return {
             "min_segment_ms": self.min_segment_ms,
             "partial_flush_ms": self.partial_flush_ms,
@@ -85,11 +93,29 @@ class AppConfig(BaseModel):
     extension: ExtensionCfg = Field(default_factory=ExtensionCfg)
 
 
-DEFAULT_PATH = "config/config.json"
+# ── 进程各自的窄配置（ISP：只拿自己那段）──
+@dataclass
+class WsRuntime:
+    ws: WsCfg
+    storage: StorageCfg
+    extension: ExtensionCfg
 
 
-def load_config(path: str | os.PathLike | None = None) -> AppConfig:
-    """读取并校验配置。路径优先级：显式参数 > 环境变量 SOPHROSYNE_CONFIG > config/config.json。"""
+@dataclass
+class McpRuntime:
+    mcp: McpCfg
+    storage: StorageCfg
+    report: ReportCfg
+
+
+@dataclass
+class TrayRuntime:
+    tray: TrayCfg
+    storage: StorageCfg
+
+
+# ── 加载实现 ──
+def _resolve(path: str | os.PathLike | None) -> Path:
     p = Path(path or os.environ.get("SOPHROSYNE_CONFIG") or DEFAULT_PATH)
     example = p.parent / "config.example.json"
     if not p.exists() and example.exists():
@@ -97,5 +123,56 @@ def load_config(path: str | os.PathLike | None = None) -> AppConfig:
         shutil.copy(example, p)
     if not p.exists():
         raise FileNotFoundError(f"配置文件不存在：{p}（请参考 {example}）")
-    data = json.loads(p.read_text(encoding="utf-8"))
-    return AppConfig(**data)
+    return p
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    out = dict(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            out[k] = _deep_merge(base[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def _merged_dict(path: str | os.PathLike | None) -> dict:
+    p = _resolve(path)
+    example = p.parent / "config.example.json"
+    defaults = json.loads(example.read_text(encoding="utf-8")) if example.exists() else {}
+    user = json.loads(p.read_text(encoding="utf-8"))
+    return _deep_merge(defaults, user)
+
+
+def load_ws_runtime(path=None) -> WsRuntime:
+    """main.py：只校验 server.ws + storage + extension。"""
+    d = _merged_dict(path)
+    return WsRuntime(
+        ws=WsCfg(**(d.get("server", {}).get("ws", {}))),
+        storage=StorageCfg(**d.get("storage", {})),
+        extension=ExtensionCfg(**d.get("extension", {})),
+    )
+
+
+def load_mcp_runtime(path=None) -> McpRuntime:
+    """mcp_main.py：只校验 server.mcp + storage + report。"""
+    d = _merged_dict(path)
+    return McpRuntime(
+        mcp=McpCfg(**(d.get("server", {}).get("mcp", {}))),
+        storage=StorageCfg(**d.get("storage", {})),
+        report=ReportCfg(**d.get("report", {})),
+    )
+
+
+def load_tray_runtime(path=None) -> TrayRuntime:
+    """tray_app.py：只校验 tray + storage。"""
+    d = _merged_dict(path)
+    return TrayRuntime(
+        tray=TrayCfg(**d.get("tray", {})),
+        storage=StorageCfg(**d.get("storage", {})),
+    )
+
+
+def load_config(path=None) -> AppConfig:
+    """完整配置（仅工具/测试用）。"""
+    return AppConfig(**_merged_dict(path))
