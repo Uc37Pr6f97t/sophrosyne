@@ -53,6 +53,7 @@ sophrosyne/
 |---|---|
 | [`docs/目录规则.md`](docs/目录规则.md) | 工作区规则、模块归属、契约台账 |
 | [`docs/通信流程.md`](docs/通信流程.md) | 全链路数据流（采集→落库→MCP→日报） |
+| [`docs/MCP.md`](docs/MCP.md) | MCP 取出层：实现方式/工具/客户端接入/排错 |
 | [`src/summarize/CONTRACT.md`](src/summarize/CONTRACT.md) | 数据服务契约（事件信封 / 聚合 / MCP 接口 / 冻结区） |
 | [`extension/README.md`](extension/README.md) | 扩展安装、挡位与黑名单说明 |
 
