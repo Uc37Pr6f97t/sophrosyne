@@ -2,17 +2,16 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 
 from appconfig import load_ws_runtime
 from core.double_buffer import DoubleBuffer
 from core.events import Event
+from core.logging import setup_logging
 from core.writer import EventWriter
 from transport.receiver import Receiver
 
 
-async def amain() -> None:
-    rt = load_ws_runtime()
+async def amain(rt) -> None:
     writer = EventWriter(rt.storage.db_path)
     buf: DoubleBuffer[Event] = DoubleBuffer(
         rt.storage.buffer_capacity, evict_key=lambda e: e.duration_ms or 0
@@ -22,11 +21,9 @@ async def amain() -> None:
 
 
 def main() -> None:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-    asyncio.run(amain())
+    rt = load_ws_runtime()
+    setup_logging("server", rt.storage.logs_dir, rt.logging)
+    asyncio.run(amain(rt))
 
 
 if __name__ == "__main__":

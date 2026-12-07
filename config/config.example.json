@@ -14,6 +14,7 @@
   },
   "report": { "tz_offset_hours": 8, "aggregate_top_n": 50, "template_top_n": 10 },
   "tray":   { "lock_port": 8799, "supervisor_interval_s": 5, "purge_interval_h": 24 },
+  "logging": { "level": "INFO", "count": 5, "max_bytes": 5242880 },
   "extension": {
     "min_segment_ms": 1000,
     "partial_flush_ms": 60000,

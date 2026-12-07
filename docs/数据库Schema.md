@@ -20,20 +20,20 @@
 
 ## 表 `events`（原始事件，属主 core/writer）
 
-| 字段 | 类型 | 可空 | 约束/说明 | 状态 |
-|---|---|---|---|---|
-| id | INTEGER | 否 | 主键 自增 | active |
-| source | TEXT | 否 | 来源：`browser-ext`/`window-agent`… | active |
-| event_id | TEXT | 是 | 生产者内唯一，幂等键 `(source,event_id)` | active |
-| ts | TEXT | 否 | ISO‑8601 UTC | active |
-| duration_ms | INTEGER | 是 | 时长(毫秒) | active |
-| duration_kind | TEXT | 是 | `attention`/`wallclock`/`page_open`… | active |
-| subject_type | TEXT | 是 | `web`/`app`/`doc`/`terminal`… | active |
-| subject_name | TEXT | 是 | 域名 / 进程名 | active |
-| subject_title | TEXT | 是 | 页面标题 / 窗口标题 | active |
-| meta_json | TEXT | 是 | 源特有字段 JSON：url/description/headings/selection/text… | active |
-| profile | TEXT | 是 | 浏览器 profile / 机器标识 | active |
-| received_at | TEXT | 否 | 入库时间(ISO UTC) | active |
+| 字段           | 类型    |可空| 约束/说明                                                 | 状态    |
+|---------------|---------|----|----------------------------------------------------------|--------|
+| id            | INTEGER | 否 | 主键 自增                                                 | active |
+| source        | TEXT    | 否 | 来源：`browser-ext`/`window-agent`…                       | active |
+| event_id      | TEXT    | 是 | 生产者内唯一，幂等键 `(source,event_id)`                   | active |
+| ts            | TEXT    | 否 | ISO‑8601 UTC                                             | active |
+| duration_ms   | INTEGER | 是 | 时长(毫秒)                                                | active |
+| duration_kind | TEXT    | 是 | `attention`/`wallclock`/`page_open`…                     | active |
+| subject_type  | TEXT    | 是 | `web`/`app`/`doc`/`terminal`…                            | active |
+| subject_name  | TEXT    | 是 | 域名 / 进程名                                             | active |
+| subject_title | TEXT    | 是 | 页面标题 / 窗口标题                                       | active |
+| meta_json     | TEXT    | 是 | 源特有字段 JSON：url/description/headings/selection/text… | active |
+| profile       | TEXT    | 是 | 浏览器 profile / 机器标识                                 | active |
+| received_at   | TEXT    | 否 | 入库时间(ISO UTC)                                         | active |
 
 索引：
 - `uq_events_eid` UNIQUE(source,event_id) WHERE event_id IS NOT NULL（幂等）
@@ -43,20 +43,20 @@
 
 ## 表 `reports`（日报，属主 summarize/report）
 
-| 字段 | 类型 | 可空 | 约束/说明 | 状态 |
-|---|---|---|---|---|
-| day | TEXT | 否 | 主键 `YYYY-MM-DD` | active |
-| status | TEXT | 否 | `working` / `frozen` | active |
-| narrative | TEXT | 是 | 日报正文(markdown) | active |
-| facts_json | TEXT | 是 | 当日聚合事实 JSON | active |
-| origin | TEXT | 是 | `template` / `agent` | active |
-| created_at | TEXT | 否 | 创建时间 | active |
-| updated_at | TEXT | 否 | 更新时间 | active |
-| frozen_at | TEXT | 是 | 冻结时间；非空=只读 | active |
+|    字段    | 类型  |可空|      约束/说明        |  状态 |
+|------------|------|----|----------------------|--------|
+| day        | TEXT | 否 | 主键 `YYYY-MM-DD`    | active |
+| status     | TEXT | 否 | `working` / `frozen` | active |
+| narrative  | TEXT | 是 | 日报正文(markdown)    | active |
+| facts_json | TEXT | 是 | 当日聚合事实 JSON     | active |
+| origin     | TEXT | 是 | `template` / `agent` | active |
+| created_at | TEXT | 否 | 创建时间              | active |
+| updated_at | TEXT | 否 | 更新时间              | active |
+| frozen_at  | TEXT | 是 | 冻结时间；非空=只读    | active |
 
 消费者：`report`（存取/冻结/投影）、MCP `get_report`/`put_report`、小程序。
 
 ## 变更台账（本表结构变更历史）
-| 版本 | 迁移 | 变更 | 日期 |
-|---|---|---|---|
-| 1 | 0001_init | 初始 events + reports | 2026-12-08 |
+| 版本 |    迁移    |         变更          |    日期    |
+|------|-----------|-----------------------|------------|
+|   1  | 0001_init | 初始 events + reports | 2026-12-08 |

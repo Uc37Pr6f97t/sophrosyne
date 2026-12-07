@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "src"))
 PY = sys.executable
 
 from appconfig import load_tray_runtime  # noqa: E402
+from core.logging import setup_logging  # noqa: E402
 from core.maintenance import purge_old_events  # noqa: E402
 
 rt = load_tray_runtime()
@@ -58,11 +59,10 @@ def _log(name: str):
 def start_child(name: str, script: str) -> None:
     if name in PROCS and PROCS[name].poll() is None:
         return
-    log = _log(name)
     PROCS[name] = subprocess.Popen(
         [PY, str(ROOT / script)],
         cwd=str(ROOT), env=_env(),
-        stdout=log, stderr=subprocess.STDOUT,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,  # 子进程自建日志，避免重复大文件
         creationflags=CREATE_NO_WINDOW,
     )
 
@@ -174,6 +174,7 @@ def _purge_loop() -> None:
 def main() -> None:
     global _lock_sock, icon
     ensure_dirs()
+    setup_logging("main", str(LOGS), rt.logging)
     # 单实例
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:

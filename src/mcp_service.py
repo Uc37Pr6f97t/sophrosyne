@@ -9,18 +9,19 @@ import logging
 import uvicorn
 
 from appconfig import load_mcp_runtime
+from core.logging import setup_logging
 from summarize.mcp_server import build_app
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     rt = load_mcp_runtime()
+    setup_logging("mcp", rt.storage.logs_dir, rt.logging)
     app = build_app(rt)
     logging.info(
         "MCP server: http://%s:%d/mcp （token %s）",
         rt.mcp.host, rt.mcp.port, "on" if rt.mcp.token else "off",
     )
-    uvicorn.run(app, host=rt.mcp.host, port=rt.mcp.port, log_level="info")
+    uvicorn.run(app, host=rt.mcp.host, port=rt.mcp.port, log_level="info", log_config=None)
 
 
 if __name__ == "__main__":

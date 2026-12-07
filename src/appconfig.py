@@ -85,12 +85,19 @@ class ExtensionCfg(BaseModel):
         }
 
 
+class LoggingCfg(BaseModel):
+    level: str = "INFO"
+    count: int = 5          # 每模块轮转份数（module.log_1..N，写满循环覆盖最老）
+    max_bytes: int = 5_242_880  # 每份日志大小上限（字节，默认 5MB）
+
+
 class AppConfig(BaseModel):
     server: ServerCfg = Field(default_factory=ServerCfg)
     storage: StorageCfg = Field(default_factory=StorageCfg)
     report: ReportCfg = Field(default_factory=ReportCfg)
     tray: TrayCfg = Field(default_factory=TrayCfg)
     extension: ExtensionCfg = Field(default_factory=ExtensionCfg)
+    logging: LoggingCfg = Field(default_factory=LoggingCfg)
 
 
 # ── 进程各自的窄配置（ISP：只拿自己那段）──
@@ -99,6 +106,7 @@ class WsRuntime:
     ws: WsCfg
     storage: StorageCfg
     extension: ExtensionCfg
+    logging: LoggingCfg
 
 
 @dataclass
@@ -106,12 +114,14 @@ class McpRuntime:
     mcp: McpCfg
     storage: StorageCfg
     report: ReportCfg
+    logging: LoggingCfg
 
 
 @dataclass
 class TrayRuntime:
     tray: TrayCfg
     storage: StorageCfg
+    logging: LoggingCfg
 
 
 # ── 加载实现 ──
@@ -151,6 +161,7 @@ def load_ws_runtime(path=None) -> WsRuntime:
         ws=WsCfg(**(d.get("server", {}).get("ws", {}))),
         storage=StorageCfg(**d.get("storage", {})),
         extension=ExtensionCfg(**d.get("extension", {})),
+        logging=LoggingCfg(**d.get("logging", {})),
     )
 
 
@@ -161,6 +172,7 @@ def load_mcp_runtime(path=None) -> McpRuntime:
         mcp=McpCfg(**(d.get("server", {}).get("mcp", {}))),
         storage=StorageCfg(**d.get("storage", {})),
         report=ReportCfg(**d.get("report", {})),
+        logging=LoggingCfg(**d.get("logging", {})),
     )
 
 
@@ -170,6 +182,7 @@ def load_tray_runtime(path=None) -> TrayRuntime:
     return TrayRuntime(
         tray=TrayCfg(**d.get("tray", {})),
         storage=StorageCfg(**d.get("storage", {})),
+        logging=LoggingCfg(**d.get("logging", {})),
     )
 
 
