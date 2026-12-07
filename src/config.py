@@ -20,11 +20,3 @@ class CollectorConfig(BaseModel):
     ws_token: str = Field(
         default_factory=lambda: os.environ.get("SOPHROSYNE_WS_TOKEN", "dev-token")
     )
-
-    # ── 旧快照采集器字段（待扩展方案验证后删除该采集器时一并移除）──
-    interval_s: int = Field(30, ge=5)
-    browsers: list[str] = Field(default_factory=lambda: ["chrome", "edge"])
-    exclude_schemes: tuple[str, ...] = (
-        "chrome", "edge", "about", "devtools", "chrome-extension", "file",
-    )
-    exclude_localhost: bool = True
