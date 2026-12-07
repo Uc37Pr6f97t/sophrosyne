@@ -1,0 +1,62 @@
+# 日省 · Sophrosyne
+
+> 个人每日工作回顾服务：采集浏览器/应用使用 → 入库 → 确定性事实聚合 → 智能体(MCP)取数 → 生成日报。
+> 名字取自《论语》"吾日三省吾身" 与希腊语 σωφροσύνη（自省之德）。
+
+**定位**：服务只是**数据平台**（入库/维护/取出）；"智能"（叙事/日报）外挂到 **MCP 客户端（智能体）**，服务不内嵌 LLM。
+
+## 架构
+
+```
+Edge/Chrome 扩展 ──WS(token)──▶ 接入服务(:8765) ──▶ SQLite(events, WAL)
+   (attention + 多挡位内容)                              │
+                                          确定性聚合 aggregate(SQL)
+                                                        │
+               智能体 ◀──MCP(:8766, Bearer)── MCP 服务 ──┘
+                 └─ query_events / aggregate / get_report / put_report
+```
+
+- **attention** = 标签可见 ∩ 窗口有焦点 ∩ 非空闲（后台标签不误计）；
+- **多挡位内容**：L0 仅元数据 / L1(默认) 描述+小标题+选中 / L2 +正文；域名黑名单（含子域）强制 L0；
+- **日报两层**：事实层(SQL，可信) + 叙事层(agent)；模板基线可在无 agent 时兜底。
+
+## 目录结构
+
+```
+sophrosyne/
+├─ src/            # Python 服务：core / transport / summarize / main.py / mcp_main.py / tray_app.py
+├─ extension/      # MV3 浏览器扩展（采集 + 弹窗控制 + 选项）
+├─ tests/          # 单元测试
+├─ tools/          # 开发/联调/诊断脚本
+├─ docs/           # 目录规则.md(规则) · 通信流程.md(数据流)
+├─ data/           # 运行数据（不入库）：db/(SQLite) · logs/(日志) · reports/(日报)
+└─ requirements.txt
+```
+
+## 快速开始
+
+1. **依赖**：`python -m pip install -r requirements.txt`
+2. **装扩展**：浏览器打开 `chrome://extensions`（Edge: `edge://extensions`）→ 开发者模式 → 加载已解压 → 选 `extension/` 目录。
+   注：Chrome/Edge 137+ 禁用命令行 `--load-extension`，只能用这种方式手动加载（或用 `tools/load_ext_unpacked.py` + CDP 编程加载）。
+3. **启动服务**：双击 `启动托盘.vbs`（Windows 托盘，无黑窗；已可配开机自启）——它托管「接入 `main.py` + MCP `mcp_main.py`」两进程。
+4. **用**：点扩展图标 → 开关 / 挡位 / 黑名单；右键托盘图标 → 状态 / 打开数据目录 / 打开今日报告 / 重启 / 清理过期数据。
+
+## 数据与隐私
+
+- 全部**本地**运行，token 鉴权（`SOPHROSYNE_WS_TOKEN` / `SOPHROSYNE_MCP_TOKEN`）；
+- 原始 `events` 保留 **60 天**，过期**归档为 `data/db/archive/events-*.jsonl.gz` 后删除**（并 VACUUM）；`reports` 永久；
+- 内容分挡位采集，敏感域名（邮箱/银行/支付等）黑名单强制不采。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [`docs/目录规则.md`](docs/目录规则.md) | 工作区规则、模块归属、契约台账 |
+| [`docs/通信流程.md`](docs/通信流程.md) | 全链路数据流（采集→落库→MCP→日报） |
+| [`src/summarize/CONTRACT.md`](src/summarize/CONTRACT.md) | 数据服务契约（事件信封 / 聚合 / MCP 接口 / 冻结区） |
+| [`extension/README.md`](extension/README.md) | 扩展安装、挡位与黑名单说明 |
+
+> 变更记忆（`docs/变更记忆.md`）为**本地文件，不纳入 git**（含工作笔记与本机数据，避免公开）。
+
+## 技术栈
+Python 3.11+ · pydantic · SQLite(WAL) · websockets · mcp 2.x(streamable-http) · uvicorn · pystray · MV3 扩展(JS)
