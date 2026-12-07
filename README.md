@@ -24,7 +24,7 @@ Edge/Chrome 扩展 ──WS(token)──▶ 接入服务(:8765) ──▶ SQLite
 
 ```
 sophrosyne/
-├─ src/            # Python 服务：core / transport / summarize / main.py / mcp_main.py / tray_app.py
+├─ src/            # Python 服务：core / transport / summarize / main.py / server.py / mcp_service.py
 ├─ extension/      # MV3 浏览器扩展（采集 + 弹窗控制 + 选项）
 ├─ tests/          # 单元测试
 ├─ tools/          # 开发/联调/诊断脚本
@@ -38,7 +38,7 @@ sophrosyne/
 1. **依赖**：`python -m pip install -r requirements.txt`
 2. **装扩展**：浏览器打开 `chrome://extensions`（Edge: `edge://extensions`）→ 开发者模式 → 加载已解压 → 选 `extension/` 目录。
    注：Chrome/Edge 137+ 禁用命令行 `--load-extension`，只能用这种方式手动加载（或用 `tools/load_ext_unpacked.py` + CDP 编程加载）。
-3. **启动服务**：双击 `启动托盘.vbs`（Windows 托盘，无黑窗；已可配开机自启）——它托管「接入 `main.py` + MCP `mcp_main.py`」两进程。
+3. **启动服务**：双击 `启动托盘.vbs`（Windows 托盘，无黑窗；已可配开机自启）——顶层入口 `main.py` 托管「接入 `server.py` + MCP `mcp_service.py`」两子进程。
 4. **用**：点扩展图标 → 开关 / 挡位 / 黑名单；右键托盘图标 → 状态 / 打开数据目录 / 打开今日报告 / 重启 / 清理过期数据。
 
 ## 配置

@@ -1,6 +1,6 @@
 """MCP 服务入口（streamable-http, localhost）。
 
-运行：python src/mcp_main.py
+运行：python src/mcp_service.py
 """
 from __future__ import annotations
 

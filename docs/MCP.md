@@ -21,7 +21,7 @@
 | 文件 | 作用 |
 |---|---|
 | `src/summarize/mcp_server.py` | `build_server()` 定义工具；`_BearerTokenMiddleware` 鉴权；`build_app()` 组装 ASGI app |
-| `src/mcp_main.py` | 入口：`uvicorn.run(build_app(...))` 起服务 |
+| `src/mcp_service.py` | 入口：`uvicorn.run(build_app(...))` 起服务 |
 | `src/summarize/service.py` | 工具背后的数据接口 `Service` 类（构造注入 `db_path` + `report_cfg`） |
 | `src/appconfig.py` + `config/config.json` | MCP 端 host/port/token 在 JSON 的 `server.mcp` 段；由 `load_mcp_runtime()` 加载校验并注入 |
 | `tools/mcp_agent.py` | 演示「agent 侧」如何用 Bearer 连接并调用（fetch / put） |
@@ -60,7 +60,7 @@
 
 ```bash
 # 单独启动 MCP 服务（localhost:8766）
-python src/mcp_main.py
+python src/mcp_service.py
 # 或由托盘统一托管（推荐；托盘同时管接入服务与 MCP 服务）
 双击 启动托盘.vbs
 ```
@@ -121,7 +121,7 @@ def build_app(rt):   # rt = McpRuntime(server.mcp + storage + report)
     app = build_server(svc).streamable_http_app(host=rt.mcp.host)
     return _BearerTokenMiddleware(app, rt.mcp.token) if rt.mcp.token else app
 
-# mcp_main.py
+# mcp_service.py
 from appconfig import load_mcp_runtime
 rt = load_mcp_runtime()
 uvicorn.run(build_app(rt), host=rt.mcp.host, port=rt.mcp.port)
@@ -157,7 +157,7 @@ python tools/mcp_agent.py put   2026-12-07 报告.md     # 回写日报
 |---|---|
 | 启动报 `No module named 'mcp.server.fastmcp'` | 装成了 mcp 2.x；本项目已适配 2.x（`mcp.server.mcpserver.MCPServer`），用本仓代码即可，或 `pip install 'mcp<2'` 用旧版 |
 | 客户端 401 | 头里 `Authorization: Bearer <token>` 与服务端 `SOPHROSYNE_MCP_TOKEN` 不一致 |
-| 连不上 | 确认 `python src/mcp_main.py` 在跑、端口 8766、路径 `/mcp` |
+| 连不上 | 确认 `python src/mcp_service.py` 在跑、端口 8766、路径 `/mcp` |
 | 端口占用 | 另一实例（含托盘托管）已在跑；先停托盘或改 `mcp_port` |
 
 ## 10. 相关文档

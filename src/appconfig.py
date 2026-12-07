@@ -2,9 +2,9 @@
 
 接口隔离（ISP）：
 - 每个进程只加载/校验**自己用到的那几段**配置，避免因无关段写错而起不来：
-  · load_ws_runtime()   → main.py（Ws 接入）：server.ws + storage + extension
-  · load_mcp_runtime()  → mcp_main.py（MCP 取出）：server.mcp + storage + report
-  · load_tray_runtime() → tray_app.py（托盘）：tray + storage
+  · load_ws_runtime()   → server.py（接入服务）：server.ws + storage + extension
+  · load_mcp_runtime()  → mcp_service.py（MCP 取出）：server.mcp + storage + report
+  · load_tray_runtime() → main.py（托盘/守护）：tray + storage
   · load_config()       → 完整 AppConfig（仅工具/测试用）
 - 默认值统一来自 config/config.example.json（单一来源），用户 config.json 与之深合并。
 - 新增参数：example.json + 对应模型加字段；用到它的 loader 多取一处；业务逻辑不动。
@@ -155,7 +155,7 @@ def load_ws_runtime(path=None) -> WsRuntime:
 
 
 def load_mcp_runtime(path=None) -> McpRuntime:
-    """mcp_main.py：只校验 server.mcp + storage + report。"""
+    """mcp_service.py：只校验 server.mcp + storage + report。"""
     d = _merged_dict(path)
     return McpRuntime(
         mcp=McpCfg(**(d.get("server", {}).get("mcp", {}))),
@@ -165,7 +165,7 @@ def load_mcp_runtime(path=None) -> McpRuntime:
 
 
 def load_tray_runtime(path=None) -> TrayRuntime:
-    """tray_app.py：只校验 tray + storage。"""
+    """main.py（托盘/守护）：只校验 tray + storage。"""
     d = _merged_dict(path)
     return TrayRuntime(
         tray=TrayCfg(**d.get("tray", {})),
