@@ -1,8 +1,7 @@
-"""MCP 服务：把 service.py 的数据接口暴露给智能体（mcp 2.x，streamable-http）。
+"""MCP 服务：把 Service 的数据接口暴露给智能体（mcp 2.x，streamable-http）。
 
-工具（对外契约见 CONTRACT §2.4）：
-  query_events / aggregate / get_report / list_days / put_report
-鉴权：Bearer token（config.mcp_token，环境变量 SOPHROSYNE_MCP_TOKEN）；仅绑 localhost。
+工具：query_events / aggregate / get_report / list_days / put_report
+配置经 AppConfig 注入（build_app(cfg)），不读全局。鉴权：Bearer token（cfg.server.mcp.token）。
 """
 from __future__ import annotations
 
@@ -15,10 +14,9 @@ TOOL_SPECS = [
 ]
 
 
-def build_server(db_path: str):
-    """构造 mcp 2.x MCPServer（需 mcp>=2）。"""
+def build_server(svc):
+    """构造 mcp 2.x MCPServer（svc=Service 实例，已注入配置）。"""
     from mcp.server.mcpserver import MCPServer
-    from summarize import service
 
     server = MCPServer(
         name="sophrosyne",
@@ -30,28 +28,27 @@ def build_server(db_path: str):
     def query_events(source: str = "", subject: str = "", ts_from: str = "",
                      ts_to: str = "", limit: int = 200) -> list:
         """查询原始事件（按 source/subject/时间过滤）。"""
-        return service.query_events(db_path, source or None, subject or None,
-                                    ts_from or None, ts_to or None, limit)
+        return svc.query_events(source or None, subject or None, ts_from or None, ts_to or None, limit)
 
     @server.tool()
     def aggregate(ts_from: str, ts_to: str, group_by: str = "subject") -> dict:
         """确定性事实聚合。group_by ∈ subject/subject_type/source/hour。"""
-        return service.aggregate_facts(db_path, ts_from, ts_to, group_by)
+        return svc.aggregate_facts(ts_from, ts_to, group_by)
 
     @server.tool()
     def get_report(day: str) -> dict | None:
         """取某天报告（含 facts_json）；无则 None。"""
-        return service.get_report(db_path, day)
+        return svc.get_report(day)
 
     @server.tool()
     def list_days() -> list:
         """列出有事件数据的日期(UTC)。"""
-        return service.list_days(db_path)
+        return svc.list_days()
 
     @server.tool()
     def put_report(day: str, narrative: str, origin: str = "agent") -> bool:
         """回写某天日报（frozen 不可覆盖）。"""
-        return service.put_report(db_path, day, narrative, origin)
+        return svc.put_report(day, narrative, origin)
 
     return server
 
@@ -74,10 +71,11 @@ class _BearerTokenMiddleware:
         await self.app(scope, receive, send)
 
 
-def build_app(db_path: str, host: str = "127.0.0.1", token: str = ""):
-    """构造 Starlette app（streamable-http），可选 Bearer token。"""
-    server = build_server(db_path)
-    app = server.streamable_http_app(host=host)
-    if token:
-        app = _BearerTokenMiddleware(app, token)
-    return app
+def build_app(cfg):
+    """构造 Starlette app（streamable-http）。cfg=AppConfig。"""
+    from summarize.service import Service
+
+    svc = Service(cfg.storage, cfg.report)
+    app = build_server(svc).streamable_http_app(host=cfg.server.mcp.host)
+    token = cfg.server.mcp.token
+    return _BearerTokenMiddleware(app, token) if token else app

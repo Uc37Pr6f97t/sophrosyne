@@ -4,7 +4,6 @@ agent 不在线时也能看；不解读、只陈述事实。输出确定性（�
 """
 from __future__ import annotations
 
-from config import settings
 from summarize.aggregate import Facts
 
 
@@ -12,7 +11,7 @@ def _min(ms: int) -> str:
     return f"{ms / 60000:.1f} 分钟"
 
 
-def render_template(day: str, facts: Facts, tags: dict | None = None) -> str:
+def render_template(day: str, facts: Facts, tags: dict | None = None, top_n: int = 10) -> str:
     lines = [f"# {day} 日报（基线）", ""]
     if facts.event_count == 0:
         lines.append("> 今日无数据（生产者未连接或未采集到事件）。")
@@ -22,7 +21,7 @@ def render_template(day: str, facts: Facts, tags: dict | None = None) -> str:
     lines.append(f"- 事件数：{facts.event_count}；分组口径：{facts.group_by}")
     lines.append("")
     lines.append(f"## Top {facts.group_by}")
-    for g in facts.groups[: settings.template_top_n]:
+    for g in facts.groups[:top_n]:
         tag = f" [{tags[g['key']]}]" if tags and g["key"] in tags else ""
         lines.append(f"- {g['key']}{tag}：{_min(g['total_ms'])}（{g['count']} 次）")
     # 活跃时段

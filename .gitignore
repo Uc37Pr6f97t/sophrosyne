@@ -6,3 +6,5 @@ venv/
 *.log
 # 变更记忆：本地工作笔记，不入库（公开仓库隐私，2026-12-07 决定）
 docs/变更记忆.md
+# 实际配置文件（含 token/本机路径）；仅入库 config/config.example.json
+config/config.json

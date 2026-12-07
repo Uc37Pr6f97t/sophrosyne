@@ -1,0 +1,27 @@
+{
+  "server": {
+    "ws":  { "host": "127.0.0.1", "port": 8765, "token": "dev-token" },
+    "mcp": { "host": "127.0.0.1", "port": 8766, "token": "dev-token" }
+  },
+  "storage": {
+    "db_path": "data/db/sophrosyne.db",
+    "archive_dir": "data/db/archive",
+    "logs_dir": "data/logs",
+    "reports_dir": "data/reports",
+    "buffer_capacity": 512,
+    "flush_interval_s": 2.0,
+    "retention_days": 60
+  },
+  "report": { "tz_offset_hours": 8, "aggregate_top_n": 50, "template_top_n": 10 },
+  "tray":   { "lock_port": 8799, "supervisor_interval_s": 5, "purge_interval_h": 24 },
+  "extension": {
+    "min_segment_ms": 1000,
+    "partial_flush_ms": 60000,
+    "heartbeat_min": 0.5,
+    "idle_s": 60,
+    "max_desc": 400,
+    "max_headings": 10,
+    "max_text": 3000,
+    "max_sel": 400
+  }
+}

@@ -43,7 +43,7 @@ sophrosyne/
 
 ## 配置
 
-- **服务端**：所有配置集中在 `src/config.py` 的 `Settings`（pydantic-settings），可用环境变量 `SOPHROSYNE_*` 或 `.env` 覆盖；分组：路径 / 缓冲 / 保留 / WS / MCP / 报告 / 托盘 / 扩展策略。
+- **服务端配置**：编辑 `config/config.json`（首次自动从 `config.example.json` 生成；`config.json` 不入库）。启动时由 `src/appconfig.py` 加载并 pydantic 校验，**分组注入**给各组件——新增参数只改 JSON + 配置模型 + 组装处，业务代码不动。
 - **扩展连接**（host / port / token）：点扩展图标 → 弹窗「连接配置」填写；`python tools/show_config.py` 打印当前值照填。
 - **扩展采集策略/上限**（阈值、内容长度等）：连上后由服务端 **hello ack 下发**，不用手改扩展。
 

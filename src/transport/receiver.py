@@ -1,7 +1,7 @@
 """职责：localhost WebSocket 接收端（通用信封）。
 
 鉴权(token) → 解析信封 → 规范化 → 双缓冲 → 定时批量落盘。
-与具体来源无关：任何 producer（浏览器扩展/未来的 App 采集 agent）发同一信封即可接入。
+配置经构造注入（ws_cfg / flush_interval_s / ext_policy），不读全局。
 """
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from urllib.parse import parse_qs, urlparse
 import websockets
 from websockets.asyncio.server import ServerConnection
 
-from config import settings
 from core.double_buffer import DoubleBuffer
 from core.events import Event
 from core.writer import EventWriter
@@ -30,10 +29,11 @@ log = logging.getLogger(__name__)
 
 
 class Receiver:
-    def __init__(
-        self, config: CollectorConfig, buffer: DoubleBuffer[Event], writer: EventWriter
-    ) -> None:
-        self.config = config
+    def __init__(self, ws_cfg, flush_interval_s: float, ext_policy: dict,
+                 buffer: DoubleBuffer[Event], writer: EventWriter) -> None:
+        self.ws = ws_cfg
+        self.flush_interval_s = flush_interval_s
+        self.ext_policy = ext_policy
         self.buffer = buffer
         self.writer = writer
         self.connected = 0
@@ -42,7 +42,7 @@ class Receiver:
 
     async def _handler(self, ws: ServerConnection) -> None:
         token = (parse_qs(urlparse(ws.request.path).query).get("token") or [""])[0]
-        if token != self.config.ws_token:
+        if token != self.ws.token:
             self.stats["rejected"] += 1
             log.warning("拒绝连接：token 无效")
             await ws.close(code=1008, reason="bad token")
@@ -64,8 +64,7 @@ class Receiver:
                 if isinstance(msg, HelloMsg):
                     source = msg.source
                     log.info("hello: source=%s ver=%s", msg.source, msg.ext_version)
-                    ack = {"type": "ack", "hello": True, "v": 2,
-                           "ext_config": settings.ext_policy()}
+                    ack = {"type": "ack", "hello": True, "v": 2, "ext_config": self.ext_policy}
                     await ws.send(json.dumps(ack))
                 elif isinstance(msg, HeartbeatMsg):
                     self.last_heartbeat = time.time()
@@ -81,17 +80,15 @@ class Receiver:
             log.info("生产者断开（在线 %d）", self.connected)
 
     async def serve(self) -> None:
-        async with websockets.serve(
-            self._handler, self.config.ws_host, self.config.ws_port
-        ):
-            log.info("WS 接收端启动 ws://%s:%d", self.config.ws_host, self.config.ws_port)
+        async with websockets.serve(self._handler, self.ws.host, self.ws.port):
+            log.info("WS 接收端启动 ws://%s:%d", self.ws.host, self.ws.port)
             await asyncio.Future()
 
     async def flush_loop(self) -> None:
         """定时把缓冲批量落盘。失败保留批次下轮重试（不丢数据）。"""
         pending: list[Event] = []
         while True:
-            await asyncio.sleep(self.config.flush_interval_s)
+            await asyncio.sleep(self.flush_interval_s)
             batch = self.buffer.take_all()
             if batch:
                 pending.extend(batch)

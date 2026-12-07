@@ -12,8 +12,6 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from config import settings  # 配置源（时区/上限等）
-
 _GROUP_COL = {
     "subject": "subject_name",
     "subject_type": "subject_type",
@@ -47,11 +45,9 @@ class Facts:
         }
 
 
-def day_bounds_utc(day: str, off_h: int | None = None) -> tuple[str, str]:
+def day_bounds_utc(day: str, off_h: int = 8) -> tuple[str, str]:
     from datetime import date, time
 
-    if off_h is None:
-        off_h = settings.tz_offset_hours
     d = date.fromisoformat(day)
     tz = timezone(timedelta(hours=off_h))
     start = datetime.combine(d, time.min, tzinfo=tz).astimezone(timezone.utc)
@@ -64,15 +60,11 @@ def aggregate_range(
     ts_from: str,
     ts_to: str,
     group_by: str = "subject",
-    off_h: int | None = None,
-    limit: int | None = None,
+    off_h: int = 8,
+    limit: int = 50,
 ) -> Facts:
     if group_by not in _GROUP_COL:
         raise ValueError(f"group_by must be one of {list(_GROUP_COL)}")
-    if off_h is None:
-        off_h = settings.tz_offset_hours
-    if limit is None:
-        limit = settings.aggregate_top_n
     from pathlib import Path
 
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -116,3 +108,18 @@ def aggregate_range(
     groups = sorted(agg.values(), key=lambda g: (-g["attention_ms"], -g["total_ms"]))
     facts.groups = groups[:limit]
     return facts
+
+
+class Aggregator:
+    """注入配置的聚合器（组合根创建后下传；组件不依赖全局配置）。"""
+
+    def __init__(self, report_cfg) -> None:
+        self.tz = report_cfg.tz_offset_hours
+        self.top_n = report_cfg.aggregate_top_n
+
+    def day_bounds(self, day: str) -> tuple[str, str]:
+        return day_bounds_utc(day, self.tz)
+
+    def range(self, db_path: str, ts_from: str, ts_to: str, group_by: str = "subject") -> "Facts":
+        return aggregate_range(db_path, ts_from, ts_to, group_by, off_h=self.tz, limit=self.top_n)
+
