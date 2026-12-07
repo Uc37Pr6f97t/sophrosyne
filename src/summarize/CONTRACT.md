@@ -1,145 +1,128 @@
-# summarize 层契约
+# 数据服务契约（原 summarize 层）
 
-> 按 `docs/目录规则.md` §5：本文件定义 summarize 层各模块的**职责 / 对外接口 / 不变量 / 错误与降级语义 / 依赖**。
-> 实现可自由演进，但**不变量与冻结区（§6）改动前必须先改本文件 + 目录规则**。
-> 原则：**编排薄、逻辑纯；事实只来自 SQL 聚合，LLM 只产叙事文本。**
+> 按 `docs/目录规则.md` §5/§6。**架构定位（2026-12-07 重构，A/B/C）**：
+> **服务 = 数据平台（入库 / 维护 / 取出）**；**叙事与日报的"智能"外挂到智能体（MCP 客户端）**。
+> 服务不内嵌 LLM、不做叙事。事实聚合是确定性 SQL（客观数据，非智能）。
+> 原则：**事实只来自 SQL；服务不产叙事；模板基线永远可出；加源不改表（通用事件信封）。**
 
-## 0. 数据流
+## 0. 三层职责
 
 ```
-events ──aggregate──▶ DayFacts(当日事实, 只读SQL, 全量重算)
-   │                        │
-   │ (delta: ts>narrative_cursor)
-   ▼                        ▼
-classify(domain→类别)   ┌── narrator(旧叙事 + delta摘要 + facts) ──▶ 新叙事文本
-                        │        (可降级 TemplateNarrator)
-                        ▼
-                  state(事务): UPSERT reports(working) + 推进 narrative_cursor
-                        │
-                   freeze(21:00/EOD) → status=frozen（只读）
-                        ▼
-                  report.export_md → 文件投影 / 推送
+            ┌───────────── 服务（本仓，数据平台）─────────────┐
+ 多源生产者 │  接入(WS 通用信封) → events 表(存)              │
+ ─────────▶ │  维护(保留期/备份/去重)                         │
+ (browser/  │  确定性事实 aggregate(SQL)                       │
+  app/...)  │  模板基线报告 template_report(无 LLM)            │
+            │  取出 MCP: query_events / aggregate / get_report │
+            └───────────────────────┬─────────────────────────┘
+                                    │ MCP（工具/资源）
+                                    ▼
+            ┌───────────── 智能体（MCP 客户端，外部）──────────┐
+            │  读 query_events/aggregate → 增量总结 → 叙事日报   │
+            │  （LLM 在 agent 侧；增量/游标逻辑也在 agent 侧）    │
+            │  可选回写 put_report(day, narrative)              │
+            └──────────────────────────────────────────────────┘
 ```
 
-分层与职责边界：
-- **事实层**（aggregate）：只读 events，纯 SQL/Python，**全量重算、无累积误差**；
-- **叙事层**（narrator + state）：增量合并，**旧原始事件不进 LLM**，只喂滚动叙事 + delta；
-- **事实永远不来自 LLM**——避免叙事漂移污染数据面。
+服务模块：`aggregate.py`（事实）、`template_report.py`（基线）、`report.py`（存取+投影）、`mcp_server.py`（取出接口）。
+**不在服务内**：`narrator`（叙事）、`classify`（强分类枚举）、`state`（双游标增量）——属 agent 侧职责，见 §6。
 
-## 1. 模块清单与归属
+## 1. 通用事件信封（冻结区，加源不改表）
 
-| 模块 | 文件 | 状态 | 归属 |
-|---|---|---|---|
-| 聚合 | `aggregate.py` | 已实现 | 本层 |
-| 分类 | `classify.py` | 待建 | 本层 |
-| 叙事 | `narrator.py` | 待建 | 本层 |
-| 状态机 | `state.py` | 待建（**高风险，冻结区**） | 本层 |
-| 报告 | `report.py` | 待建 | 本层 |
+一套 schema 接纳所有来源；公共列 + 源特有字段进 `meta_json`。
+
+```sql
+CREATE TABLE events (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  source        TEXT NOT NULL,          -- 'browser-ext' | 'window-agent' | 'ide-agent' | ...
+  event_id      TEXT,                   -- 生产者内唯一，幂等键 (source,event_id)
+  ts            TEXT NOT NULL,          -- ISO8601 UTC
+  duration_ms   INTEGER,                -- 时长（各源都有）
+  duration_kind TEXT,                   -- 'attention' | 'wallclock' | ...
+  subject_type  TEXT,                   -- 'web' | 'app' | 'doc' | 'terminal' | ...
+  subject_name  TEXT,                   -- web=域名 / app=进程或应用名
+  subject_title TEXT,                   -- 页面标题 / 窗口标题 / 文档名
+  meta_json     TEXT,                   -- 源特有字段（url/transition/pid/file_path...）
+  profile       TEXT,                   -- 浏览器 profile / 机器/用户标识
+  received_at   TEXT NOT NULL
+);
+CREATE UNIQUE INDEX uq_events_eid ON events(source, event_id) WHERE event_id IS NOT NULL;
+CREATE INDEX idx_events_ts ON events(ts);
+CREATE INDEX idx_events_subject ON events(subject_type, subject_name);
+```
+
+- `source` 枚举 + 每个 source 的 `meta_json` 字段 schema 在 `transport/protocol.py` 登记（pydantic 按 source 校验）；
+- **新增来源** = 新增 source 值 + 该源 meta 校验 + 一个 producer，**不改表、不改接收端**。
 
 ## 2. 模块契约
 
-### 2.1 aggregate（已实现，回填契约）
-- **职责**：events → 当日事实 `DayFacts`。
-- **接口**：`aggregate_day(db_path, day: str|date, off_h=8, top_n=20) -> DayFacts`
-- **输入**：`events` 表（只读）。
-- **输出**：`DayFacts`（`to_dict()` 可 JSON 化：total_attention_ms / total_page_open_ms / visit_count / distinct_domains / by_domain / by_hour_ms / first_ts / last_ts）。
-- **不变量**：只把 `duration_kind=="attention"` 计入 `total_attention_ms`；`page_open` 单列不混入；东八区固定 +08:00 切日（无 DST）；**纯函数无状态、每次全量重算幂等**。
-- **错误**：空表/无数据 → 返回零值 `DayFacts`（不抛）；DB 不可读 → 抛，调用方中止本轮。
-- **依赖**：无（sqlite3 只读）。
-
-### 2.2 classify（待建）
-- **职责**：域名 → 类别标签（work / learning / social / entertainment / tool / unknown）。
-- **接口**：`classify_domains(domains: list[str], rules: CategoryRules) -> dict[str, str]`
-- **输入**：域名列表 + 数据化规则（`config/categories.json`）。
-- **不变量**：纯函数；**规则命中优先，未命中标 `unknown`（不报错、不依赖 LLM）**；同域名映射稳定；类别枚举固定（扩展类别需改本契约）。
-- **错误**：规则文件缺失/损坏 → 全部 `unknown`，不抛。
+### 2.1 aggregate（确定性事实，服务侧，纯 SQL）
+- **职责**：events → 区间/当日聚合事实。
+- **接口**：`aggregate_range(db, ts_from, ts_to, group_by='subject', tz_off_h=8) -> Facts`
+  - `group_by` ∈ {subject, subject_type, source, hour}；`subject` 即 subject_name。
+- **不变量**：只读 events；**纯函数、每次全量重算、无累积误差**；attention 口径按 duration_kind 过滤（不混算）；东八区固定 +08:00 切日。
+- **错误**：无数据→零值 Facts；DB 不可读→抛。
 - **依赖**：无。
 
-### 2.3 narrator（待建）
-- **职责**：把（旧滚动叙事 + delta 摘要 + 当日事实）→ 新滚动叙事**文本**。
-- **接口**：`Narrator.update(prev: str | None, delta: DeltaSummary, facts: DayFacts) -> str`
-- **实现**：
-  - `TemplateNarrator`（无 LLM，默认可用，降级兜底）；
-  - `LlmNarrator`（可插拔，需凭证）。
-- **不变量**：输出纯文本；**只产叙事，不产事实**；LLM 实现必须设超时 + 输出清洗；同一输入应产出语义一致结果。
-- **错误/降级**：LLM 超时/报错 → **降级 TemplateNarrator 兜底，报告照出**。
-- **依赖**：LLM provider（可为空）。
+### 2.2 template_report（模板基线，服务侧，无 LLM）
+- **职责**：Facts → 纯事实 markdown 日报（兜底基线，agent 不在线也能看）。
+- **接口**：`render_template(day, facts: Facts, tags: dict|None) -> str`
+- **不变量**：不调用任何 LLM/网络；输出确定性（同输入同输出）；只陈述事实不做解读。
+- **错误**：facts 为空 → 输出"今日无数据"。
+- **依赖**：aggregate 的 Facts。
 
-### 2.4 state（待建，**高风险 / 冻结区**）
-- **职责**：维护增量总结状态；每次消费新事件 → 更新叙事 + 推进游标（**事务原子**）。
-- **持久化**（表结构见 §4）：
-  - `summarizer_state(day, narrative_cursor, rolling_narrative, degrade, updated_at)`
-  - `reports(day, status, narrative, facts_json, template_ver, created_at, updated_at, frozen_at)`
-- **接口**：`incremental_summarize(db, day, narrator: Narrator) -> SummaryResult`
-- **流程（契约级）**：
-  1. `delta = events WHERE 当天 AND ts > narrative_cursor`
-  2. `facts = aggregate_day(db, day)`（**全量重算**，不依赖叙事）
-  3. `delta` 微不足道且无新工作记录 → **跳过 narrator**，仅按需更新事实
-  4. `narrative = narrator.update(prev_narrative, delta摘要, facts)`（失败→降级）
-  5. **事务**：`UPSERT reports(narrative, facts_json, status=working)` + 推进 `narrative_cursor` + 写 `rolling_narrative`，**同一事务提交**
-- **不变量（冻结区）**：
-  1. **游标只在事务成功提交后推进**；失败不推进 → 下轮重试，**不丢不重**；
-  2. 事实层**每次全量重算**（无累积误差）；叙事层**增量合并**（旧原始事件不进 LLM）；
-  3. 一天一个 `working` 报告；`frozen` 后只读（除非显式 unfreeze）；
-  4. 降级成功 = 视为成功（游标推进，标 `degrade=true`），避免每轮卡在 LLM 上；
-  5. 幂等：同 delta 重跑，游标/事实一致（叙事措辞可变）。
-- **错误**：见 §5 错误矩阵。
-- **依赖**：aggregate、narrator。**不直接依赖 classify**（分类供叙事/报告层使用）。
-
-### 2.5 report（待建）
-- **职责**：报告持久化（working/frozen）+ markdown 文件投影。
-- **接口**：`upsert_working(db, day, narrative, facts_json, template_ver)` / `freeze(db, day)` / `export_md(db, day, path)` / `get_report(db, day)`。
-- **不变量**：**DB 为准，文件是可重建投影**（文件丢了可从 DB 重建）；`freeze` 幂等；`frozen` 报告不被 `upsert_working` 覆盖；md 文件名以日期为键。
-- **错误**：导出失败不影响 DB 状态（下次重建）。
+### 2.3 report（存取 + 投影，服务侧）
+- **职责**：报告持久化（working/frozen）+ md 文件投影。
+- **接口**：`upsert(db, day, narrative, facts_json, origin)` / `freeze(db, day)` / `export_md(db, day, path)` / `get(db, day)`。
+  - `origin` ∈ {template, agent}，标示报告来源。
+- **不变量**：**DB 为准，文件是可重建投影**；freeze 幂等；frozen 不被 upsert 覆盖（除非显式 unfreeze）；agent 回写与模板基线同表同键（origin 区分）。
+- **错误**：导出失败不影响 DB。
 - **依赖**：无。
 
-## 3. 对外输出契约（供 MCP / 小程序）
+### 2.4 mcp_server（取出接口，服务侧）
+- **职责**：把数据以 MCP 工具/资源暴露给智能体。
+- **接口（MCP tools）**：
+  - `query_events(source?, subject?, ts_from?, ts_to?, limit=200) -> rows`
+  - `aggregate(ts_from, ts_to, group_by) -> Facts`
+  - `get_report(day) -> {day,status,narrative,facts_json,origin}`
+  - `list_days() -> [day...]`
+  - `put_report(day, narrative, origin='agent') -> ok`（agent 回写）
+- **资源**：`report://{day}` 只读。
+- **不变量**：只读为主；写仅 `put_report`；不触发任何 LLM。
+- **依赖**：aggregate / report。
 
-`get_report(day) -> {day, status, narrative, facts_json, template_ver, updated_at, frozen_at}`
-- `facts_json` 沿用 `DayFacts.to_dict()` 结构；小程序的图表用它，叙事给人看。
+## 3. 对外结构（供小程序/其他客户端）
 
-## 4. 数据表（冻结区，迁移需先改本契约）
+`get_report(day)` 结构同 §2.4；`facts_json` 用 Facts 结构（by subject/type/hour）；小程序图表用 facts，叙事给人看。
 
-```sql
-CREATE TABLE summarizer_state (
-  day TEXT PRIMARY KEY,
-  narrative_cursor TEXT,          -- ISO UTC，已叙事处理到的最大 ts
-  rolling_narrative TEXT,
-  degrade INTEGER DEFAULT 0,
-  updated_at TEXT NOT NULL);
+## 4. 错误矩阵
 
-CREATE TABLE reports (
-  day TEXT PRIMARY KEY,
-  status TEXT NOT NULL,           -- working | frozen
-  narrative TEXT,
-  facts_json TEXT,
-  template_ver TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  frozen_at TEXT);
-```
-
-## 5. 错误矩阵
-
-| 故障点 | 行为 |
+| 故障 | 行为 |
 |---|---|
-| aggregate 查询失败 | 抛，本轮中止，**不写任何状态** |
-| narrator(LLM) 超时/报错/输出异常 | 降级 TemplateNarrator；降级成功→游标推进 + `degrade=true` |
-| DB 事务失败 | 回滚；游标不动；下轮重试 |
-| 进程崩溃 | 重启后按 `narrative_cursor` 续跑；事实层重算幂等 |
+| aggregate 查询失败 | 抛，调用方中止，不写状态 |
 | 报告文件导出失败 | 不影响 DB；下次重建 |
+| MCP 请求参数非法 | 返回错误，不写库 |
+| agent 回写与 frozen 冲突 | 拒绝（frozen 只读） |
 
-## 6. 冻结区声明
+## 5. 冻结区声明
 
-以下改动属冻结区，**须先改本契约 + `docs/目录规则.md` 再动代码**：
-- 双游标语义、游标推进的事务原子性；
-- 「事实只来自 SQL、LLM 只产叙事」的分层；
-- `reports.status` 状态机（working→frozen→只读）；
-- §4 表结构。
+以下改动须先改本契约 + `docs/目录规则.md`：
+- §1 通用事件信封 schema；
+- 「事实只来自 SQL、服务不产叙事」的分层；
+- `report.status`(working→frozen→只读) 与 `origin` 语义；
+- MCP 工具签名（对外契约）。
 
-## 7. 待定项（实现前需拍板）
+## 6. agent 侧职责（协议约定，非服务实现）
 
-1. **叙事清零 vs 跨天延续**：默认按天清零，周报从聚合事实生成（不靠叙事接力）；
-2. **工作记录（work_log）**：表结构 + 录入通道（快捷键 / agent 双通道）尚未设计，state 的 `delta` 预留合并点；
-3. **LLM provider 与凭证**：远程 API 先行，本地模型后置；
-4. **类别枚举与规则文件格式**（classify 落地前定）。
+服务不强制、只约定：
+1. **增量总结**：agent 自行维护游标/滚动叙事（可存于 agent 侧或经 `put_report` 存档），服务只提供 query/aggregate；
+2. **叙事生成**：LLM 在 agent 侧，输入取自 `query_events + aggregate`，输出经 `put_report` 回写；
+3. **分类**：服务**不设固定枚举**；events 存原始 subject；服务可提供可选 `config/tags.json` 规则标签作为 **hint**，agent 自由归类；
+4. **日报兜底**：agent 不在线时，服务 `template_report` 的基线报告仍可看。
+
+## 7. 待定项
+
+1. `work_log`（用户手记工作内容）：表结构 + 录入通道（快捷键 / agent 经 MCP 写）——单独契约；
+2. 保留期策略（events 保留 N 天、reports 永久）与备份；
+3. MCP transport（stdio / streamable-http）与鉴权；
+4. `config/tags.json` 标签格式。
