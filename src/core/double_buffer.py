@@ -67,6 +67,14 @@ class DoubleBuffer(Generic[T]):
             out, self._flushing = self._flushing, []
             return out
 
+    def take_all(self) -> list[T]:
+        """原子取走 active+flushing 全部并清空（接收端批量落盘用）。"""
+        with self._lock:
+            out = self._flushing + self._active
+            self._flushing = []
+            self._active = []
+            return out
+
     @property
     def pending(self) -> int:
         with self._lock:

@@ -56,7 +56,6 @@ def test_weighted_eviction():
 
 
 def test_weighted_eviction_preserves_long_stay():
-    # 短停留不断进队，长停留不被驱逐
     b = DoubleBuffer[Ev](2, evict_key=lambda e: e.duration_ms)
     b.push(Ev(600_000))  # 10 分钟长停留
     b.push(Ev(1_000))    # 1 秒短停留
@@ -64,6 +63,16 @@ def test_weighted_eviction_preserves_long_stay():
     assert b.swap() is not None
     evs = b.drain()
     assert [e.duration_ms for e in evs] == [600_000, 2_000]
+
+
+def test_take_all():
+    b = DoubleBuffer[Ev](3)
+    b.push(Ev(1)); b.push(Ev(2))
+    b.swap()           # 1,2 → flushing
+    b.push(Ev(3))      # active=[3]
+    got = b.take_all()
+    assert [e.duration_ms for e in got] == [1, 2, 3]
+    assert b.pending == 0
 
 
 if __name__ == "__main__":
