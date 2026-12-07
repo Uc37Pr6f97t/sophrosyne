@@ -116,7 +116,9 @@ function scheduleReconnect() {
   reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, RECONNECT_MS);
 }
 
-const INTERNAL_PREFIX = ["chrome://", "edge://", "about:", "devtools://", "chrome-extension://"];
+const INTERNAL_PREFIX = ["chrome://", "edge://", "about:", "devtools://",
+  "chrome-extension://", "extension://", "file://", "view-source:",
+  "chrome-search://", "edge-search://"];
 const isInternal = (u) => INTERNAL_PREFIX.some((p) => u.startsWith(p));
 
 function activeTab() {
