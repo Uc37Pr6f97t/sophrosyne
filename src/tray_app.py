@@ -19,7 +19,11 @@ import pystray
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 PY = sys.executable
+
+from config import CollectorConfig  # noqa: E402
+from core.maintenance import purge_old_events  # noqa: E402
 CREATE_NO_WINDOW = 0x08000000
 DATA = ROOT / "data"
 LOGS = DATA / "logs"
@@ -147,6 +151,24 @@ def _supervise() -> None:
                 pass
 
 
+def purge_once() -> tuple[int, str | None]:
+    """按保留期归档+清理过期事件（尽力而为，不抛）。"""
+    try:
+        cfg = CollectorConfig()
+        db = ROOT / cfg.db_path
+        arch = db.parent / "archive"
+        return purge_old_events(str(db), cfg.retention_days, str(arch))
+    except Exception:
+        return 0, None
+
+
+def _purge_loop() -> None:
+    purge_once()  # 启动先跑一次
+    while True:
+        time.sleep(24 * 3600)
+        purge_once()
+
+
 def main() -> None:
     global _lock_sock, icon
     ensure_dirs()
@@ -162,13 +184,19 @@ def main() -> None:
 
     start_all()
     threading.Thread(target=_supervise, daemon=True).start()
+    threading.Thread(target=_purge_loop, daemon=True).start()
 
+    try:
+        _days = CollectorConfig().retention_days
+    except Exception:
+        _days = 60
     menu = pystray.Menu(
         pystray.MenuItem(lambda _: "状态: " + _status_text(), None, enabled=False),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("打开数据目录", lambda: _open_dir()),
         pystray.MenuItem("打开今日报告", lambda: _open_report()),
         pystray.MenuItem("重启服务", lambda: _restart()),
+        pystray.MenuItem(f"清理过期数据（>{_days}天）", lambda: purge_once()),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("退出", lambda: _quit()),
     )

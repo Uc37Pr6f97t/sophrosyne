@@ -13,6 +13,9 @@ class CollectorConfig(BaseModel):
     flush_interval_s: float = Field(2.0, gt=0)
     db_path: Path = Path("data/db/sophrosyne.db")
 
+    # ── 保留策略 ──
+    retention_days: int = 60  # 原始事件保留天数；过期归档后删除
+
     # ── 扩展接收端（localhost WebSocket + token）──
     ws_host: str = "127.0.0.1"
     ws_port: int = 8765

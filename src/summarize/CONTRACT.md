@@ -124,6 +124,6 @@ CREATE INDEX idx_events_subject ON events(subject_type, subject_name);
 ## 7. 待定项
 
 1. `work_log`（用户手记工作内容）：表结构 + 录入通道（快捷键 / agent 经 MCP 写）——单独契约；
-2. 保留期策略（events 保留 N 天、reports 永久）与备份；
+2. 保留期策略：**已定**——原始 `events` 保留 **60 天**，过期先归档为 `data/db/archive/events-*.jsonl.gz` 再删除；`reports` 永久；清理后 `wal_checkpoint` + `VACUUM`；
 3. MCP transport（stdio / streamable-http）与鉴权；
 4. `config/tags.json` 标签格式。
