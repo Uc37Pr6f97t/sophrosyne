@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成演示数据（浏览器 + App 多源）到 data/sophrosyne.db，供 MCP/聚合联调。"""
+"""鐢熸垚婕旂ず鏁版嵁锛堟祻瑙堝櫒 + App 澶氭簮锛夊埌 data/db/sophrosyne.db锛屼緵 MCP/鑱氬悎鑱旇皟銆?""
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -18,7 +18,7 @@ def _ev(eid, src, ts, name, title, dur, stype="web", kind="attention"):
 
 
 def main() -> None:
-    db = "data/sophrosyne.db"
+    db = "data/db/sophrosyne.db"
     Path("data").mkdir(exist_ok=True)
     evs = [
         _ev("s1", "browser-ext", "2026-12-07T06:00:00+00:00", "github.com", "GitHub", 600_000),

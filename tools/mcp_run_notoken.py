@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""开发用：以 token 关闭方式启动 MCP server（仅本地联调用，勿用于生产）。"""
+"""寮€鍙戠敤锛氫互 token 鍏抽棴鏂瑰紡鍚姩 MCP server锛堜粎鏈湴鑱旇皟鐢紝鍕跨敤浜庣敓浜э級銆?""
 import sys
 from pathlib import Path
 
@@ -10,4 +10,4 @@ import uvicorn
 from summarize.mcp_server import build_app
 
 if __name__ == "__main__":
-    uvicorn.run(build_app("data/sophrosyne.db", token=""), host="127.0.0.1", port=8766, log_level="warning")
+    uvicorn.run(build_app("data/db/sophrosyne.db", token=""), host="127.0.0.1", port=8766, log_level="warning")

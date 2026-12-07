@@ -5,15 +5,15 @@ from datetime import datetime, timedelta, timezone
 
 from summarize import aggregate
 
-DB = "data/sophrosyne.db"
+DB = "data/db/sophrosyne.db"
 f = aggregate.aggregate_range(DB, *aggregate.day_bounds_utc("2026-12-07"), group_by="subject")
-print("=== 汇总 ===")
+print("=== 姹囨€?===")
 print("total_min=%.1f attention_min=%.1f events=%d" % (f.total_ms/60000, f.attention_ms/60000, f.event_count))
 for g in f.groups:
-    print("  %-24s %6.1f min  %d 次" % (g["key"], g["total_ms"]/60000, g["count"]))
+    print("  %-24s %6.1f min  %d 娆? % (g["key"], g["total_ms"]/60000, g["count"]))
 print("hours:", [(i, round(ms/60000,1)) for i, ms in enumerate(f.by_hour_ms) if ms > 0])
 
-print("=== 事件主题（去重 URL）===")
+print("=== 浜嬩欢涓婚锛堝幓閲?URL锛?==")
 con = sqlite3.connect(DB)
 seen = set()
 tz = timezone(timedelta(hours=8))

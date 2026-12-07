@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
-"""通过 CDP Extensions.loadUnpacked 以编程方式加载未打包扩展。
-
-前提：Chrome 以 --remote-debugging-port + --enable-unsafe-extension-debugging 启动。
-用法：python tools/load_ext_unpacked.py <port> <ext_path>
+"""閫氳繃 CDP Extensions.loadUnpacked 浠ョ紪绋嬫柟寮忓姞杞芥湭鎵撳寘鎵╁睍銆?
+鍓嶆彁锛欳hrome 浠?--remote-debugging-port + --enable-unsafe-extension-debugging 鍚姩銆?鐢ㄦ硶锛歱ython tools/load_ext_unpacked.py <port> <ext_path>
 """
 import asyncio
 import json

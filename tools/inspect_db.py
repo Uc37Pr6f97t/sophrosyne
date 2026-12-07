@@ -2,7 +2,7 @@
 import os
 import sqlite3
 
-p = "data/sophrosyne.db"
+p = "data/db/sophrosyne.db"
 print("db exists:", os.path.exists(p))
 if os.path.exists(p):
     con = sqlite3.connect(p)

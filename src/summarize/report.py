@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS reports (
 
 
 def _con(db_path: str) -> sqlite3.Connection:
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(str(db_path))
     con.execute("PRAGMA busy_timeout=5000")
     con.executescript(_SCHEMA)

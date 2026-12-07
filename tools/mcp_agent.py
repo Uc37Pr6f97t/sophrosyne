@@ -1,10 +1,7 @@
 # -*- coding: utf-8 -*-
-"""以 MCP 客户端（agent）身份访问本地 Sophrosyne MCP 服务（Bearer token）。
-
-用法：
-  python tools/mcp_agent.py fetch <day>            # 取事实(按subject/小时)+明细，打印 JSON
-  python tools/mcp_agent.py put <day> <md_file>    # 回写日报 + 导出 md 并打印
-"""
+"""浠?MCP 瀹㈡埛绔紙agent锛夎韩浠借闂湰鍦?Sophrosyne MCP 鏈嶅姟锛圔earer token锛夈€?
+鐢ㄦ硶锛?  python tools/mcp_agent.py fetch <day>            # 鍙栦簨瀹?鎸塻ubject/灏忔椂)+鏄庣粏锛屾墦鍗?JSON
+  python tools/mcp_agent.py put <day> <md_file>    # 鍥炲啓鏃ユ姤 + 瀵煎嚭 md 骞舵墦鍗?"""
 import asyncio
 import json
 import os
@@ -73,7 +70,7 @@ async def cmd_put(day: str, md_file: str) -> None:
     print("put_report:", _text(r))
     rep = json.loads(_text(g))
     print("saved status:", rep.get("status"), "origin:", rep.get("origin"))
-    print("\n===== 日报正文 =====\n")
+    print("\n===== 鏃ユ姤姝ｆ枃 =====\n")
     print(rep.get("narrative"))
 
 

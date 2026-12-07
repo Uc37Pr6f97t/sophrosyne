@@ -22,10 +22,18 @@ ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
 CREATE_NO_WINDOW = 0x08000000
 DATA = ROOT / "data"
+LOGS = DATA / "logs"
+REPORTS = DATA / "reports"
+DBDIR = DATA / "db"
 LOCK_PORT = 8799  # 单实例锁：占用该本地端口
 
 PROCS: dict[str, subprocess.Popen] = {}
 _lock_sock = None
+
+
+def ensure_dirs() -> None:
+    for d in (DBDIR, LOGS, REPORTS):
+        d.mkdir(parents=True, exist_ok=True)
 
 
 def _env() -> dict:
@@ -36,8 +44,8 @@ def _env() -> dict:
 
 
 def _log(name: str):
-    DATA.mkdir(exist_ok=True)
-    return open(DATA / f"{name}.log", "a", encoding="utf-8")
+    LOGS.mkdir(parents=True, exist_ok=True)
+    return open(LOGS / f"{name}.log", "a", encoding="utf-8")
 
 
 def start_child(name: str, script: str) -> None:
@@ -105,7 +113,7 @@ def _open_dir() -> None:
 
 
 def _open_report() -> None:
-    files = sorted(DATA.glob("report_*.md"))
+    files = sorted(REPORTS.glob("report_*.md"))
     if files:
         os.startfile(str(files[-1]))  # type: ignore[attr-defined]
 
@@ -141,6 +149,7 @@ def _supervise() -> None:
 
 def main() -> None:
     global _lock_sock, icon
+    ensure_dirs()
     # 单实例
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:

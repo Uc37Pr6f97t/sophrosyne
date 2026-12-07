@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
-"""模拟生产者：验证 生产者→服务→落库（通用信封）。无真实浏览器时用。
-
-用法：python tools/fake_extension_client.py [ws://127.0.0.1:8765/?token=dev-token]
+"""妯℃嫙鐢熶骇鑰咃細楠岃瘉 鐢熶骇鑰呪啋鏈嶅姟鈫掕惤搴擄紙閫氱敤淇″皝锛夈€傛棤鐪熷疄娴忚鍣ㄦ椂鐢ㄣ€?
+鐢ㄦ硶锛歱ython tools/fake_extension_client.py [ws://127.0.0.1:8765/?token=dev-token]
 """
 import asyncio
 import json
@@ -29,14 +28,14 @@ async def main(url: str) -> None:
             ev("e1", "2026-12-07T06:00:00Z", "github.com", "GitHub", 600_000),
             ev("e2", "2026-12-07T06:10:00Z", "docs.python.org", "Python Docs", 1_200_000),
             ev("e3", "2026-12-07T06:30:00Z", "bilibili.com", "Bilibili", 45_000),
-            # 非浏览器源，同一信封
+            # 闈炴祻瑙堝櫒婧愶紝鍚屼竴淇″皝
             ev("w1", "2026-12-07T07:00:00Z", "Code.exe", "main.py", 300_000,
                source="window-agent", stype="app", url=""),
         ]
         for e in events:
             await ws.send(json.dumps(e))
             print("event ack:", await ws.recv())
-        # 重复 e1 验证幂等
+        # 閲嶅 e1 楠岃瘉骞傜瓑
         await ws.send(json.dumps(ev("e1", "2026-12-07T06:00:00Z", "github.com", "GitHub", 600_000)))
         print("dup ack:", await ws.recv())
         await ws.send(json.dumps({"type": "heartbeat"}))

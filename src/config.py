@@ -11,7 +11,7 @@ class CollectorConfig(BaseModel):
     # ── 双缓冲 / 落库 ──
     buffer_capacity: int = Field(512, ge=16)
     flush_interval_s: float = Field(2.0, gt=0)
-    db_path: Path = Path("data/sophrosyne.db")
+    db_path: Path = Path("data/db/sophrosyne.db")
 
     # ── 扩展接收端（localhost WebSocket + token）──
     ws_host: str = "127.0.0.1"

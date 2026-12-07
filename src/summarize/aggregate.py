@@ -67,6 +67,9 @@ def aggregate_range(
 ) -> Facts:
     if group_by not in _GROUP_COL:
         raise ValueError(f"group_by must be one of {list(_GROUP_COL)}")
+    from pathlib import Path
+
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(str(db_path))
     con.execute("PRAGMA busy_timeout=5000")
     try:
