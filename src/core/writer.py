@@ -1,11 +1,11 @@
-"""职责：把一批 Event 事务性写入 SQLite（幂等）。
+"""职责：把一批 Event 事务性写入 SQLite（通用事件信封，幂等）。
 
-- 幂等键：扩展源用 (source, event_id)，旧快照源用 (source, profile, visit_id)；
-  两者各一个部分唯一索引 + INSERT OR IGNORE，崩溃/重连不产生重复。
-- 与总结器的读模型解耦：writer 只管 events 原始表，聚合/报告另算。
+- events 表：公共列 + meta_json；
+- 幂等键：唯一索引 (source, event_id) + INSERT OR IGNORE，重连/重发不重复。
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,26 +14,23 @@ from core.events import Event
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source TEXT NOT NULL,
-    event_id TEXT,
-    ts TEXT NOT NULL,
-    url TEXT,
-    domain TEXT,
-    title TEXT,
-    duration_ms INTEGER,
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    source        TEXT NOT NULL,
+    event_id      TEXT,
+    ts            TEXT NOT NULL,
+    duration_ms   INTEGER,
     duration_kind TEXT,
-    transition INTEGER,
-    profile TEXT,
-    visit_id INTEGER,
-    received_at TEXT NOT NULL
+    subject_type  TEXT,
+    subject_name  TEXT,
+    subject_title TEXT,
+    meta_json     TEXT,
+    profile       TEXT,
+    received_at   TEXT NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uq_events_event_id
+CREATE UNIQUE INDEX IF NOT EXISTS uq_events_eid
     ON events(source, event_id) WHERE event_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_events_visit
-    ON events(source, profile, visit_id)
-    WHERE visit_id IS NOT NULL AND visit_id > 0;
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
+CREATE INDEX IF NOT EXISTS idx_events_subject ON events(subject_type, subject_name);
 """
 
 
@@ -50,9 +47,9 @@ class EventWriter:
         now = datetime.now(timezone.utc).isoformat()
         rows = [
             (
-                e.source, e.event_id, e.ts.isoformat(), e.url, e.domain, e.title,
-                e.duration_ms, e.duration_kind, e.transition, e.profile,
-                e.visit_id, now,
+                e.source, e.event_id, e.ts.isoformat(), e.duration_ms,
+                e.duration_kind, e.subject_type, e.subject_name, e.subject_title,
+                json.dumps(e.meta, ensure_ascii=False), e.profile, now,
             )
             for e in events
         ]
@@ -60,9 +57,9 @@ class EventWriter:
             before = self._con.total_changes
             self._con.executemany(
                 """INSERT OR IGNORE INTO events
-                   (source, event_id, ts, url, domain, title, duration_ms,
-                    duration_kind, transition, profile, visit_id, received_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   (source, event_id, ts, duration_ms, duration_kind,
+                    subject_type, subject_name, subject_title, meta_json, profile, received_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 rows,
             )
             return self._con.total_changes - before

@@ -21,6 +21,10 @@ function detectBrowser() {
   return "unknown";
 }
 
+function hostOf(u) {
+  try { return new URL(u).hostname || ""; } catch (_) { return ""; }
+}
+
 function send(obj) {
   if (connected && ws && ws.readyState === WebSocket.OPEN) {
     try { ws.send(JSON.stringify(obj)); } catch (_) {}
@@ -31,7 +35,7 @@ function connect() {
   try { ws = new WebSocket(WS_URL); } catch (_) { scheduleReconnect(); return; }
   ws.onopen = () => {
     connected = true;
-    send({ type: "hello", browser: detectBrowser(), ext_version: "0.1.0", v: 1 });
+    send({ type: "hello", source: "browser-ext", ext_version: "0.1.0", v: 2 });
     if (current) current.startedAt = now(); // 重连后从此刻续计
   };
   ws.onclose = () => { connected = false; scheduleReconnect(); };
@@ -62,13 +66,13 @@ async function finalize() {
   if (dur >= 1000) {
     send({
       type: "event",
+      source: "browser-ext",
       event_id: `${current.tabId}-${current.startedAt}-${Math.random().toString(36).slice(2, 8)}`,
       ts: new Date(current.startedAt).toISOString(),
-      url: current.url,
-      title: current.title || "",
-      transition: 0,
       duration_ms: dur,
       duration_kind: "attention",
+      subject: { type: "web", name: hostOf(current.url), title: current.title || "" },
+      meta: { url: current.url, transition: 0, browser: detectBrowser() },
       profile: "",
     });
   }
@@ -118,13 +122,13 @@ async function flushPartial() {
   if (dur >= PARTIAL_FLUSH_MS) {
     send({
       type: "event",
+      source: "browser-ext",
       event_id: `${current.tabId}-${current.startedAt}-p-${now()}`,
       ts: new Date(current.startedAt).toISOString(),
-      url: current.url,
-      title: current.title || "",
-      transition: 0,
       duration_ms: dur,
       duration_kind: "attention",
+      subject: { type: "web", name: hostOf(current.url), title: current.title || "" },
+      meta: { url: current.url, transition: 0, browser: detectBrowser() },
       profile: "",
     });
     current.startedAt = now();

@@ -1,29 +1,27 @@
-"""事件契约：采集器（扩展/未来其他源）与 writer 之间的唯一数据结构。
+"""事件契约 v3：通用事件信封（多源共用）。
 
-schema 演进（2026-12-07，扩展方案）：
-- 新增 event_id：扩展事件的稳定唯一 id，作幂等键（替代 visit_id）；
-- 新增 duration_kind："attention"（扩展：前台可见真值）| "page_open"（旧快照：页面开着的上限）。
-- visit_id 改为可选（旧快照源用；扩展源为 None）。
-schema 变更属冻结区，见 docs/目录规则.md 与变更记忆。
+公共列：source / event_id / ts / duration_ms / duration_kind；
+主体：subject_type / subject_name / subject_title（web=域名、app=进程名…）；
+源特有字段：meta（dict，如 url/transition/pid/file_path）；
+幂等键：(source, event_id)。
+schema 属冻结区，见 docs/目录规则.md §7 与 src/summarize/CONTRACT.md。
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 
 @dataclass(frozen=True)
 class Event:
-    """规范化事件。所有时间均为 UTC。"""
-
     source: str
+    event_id: str | None
     ts: datetime
-    url: str
-    domain: str
-    title: str
-    duration_ms: int
-    transition: int
-    profile: str
-    visit_id: int | None = None
-    event_id: str | None = None
-    duration_kind: str = "page_open"
+    duration_ms: int = 0
+    duration_kind: str = "attention"
+    subject_type: str = ""
+    subject_name: str = ""
+    subject_title: str = ""
+    meta: dict[str, Any] = field(default_factory=dict)
+    profile: str = ""

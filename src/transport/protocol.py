@@ -1,29 +1,35 @@
-"""扩展 ↔ 服务 的消息协议（JSON over WebSocket）。
+"""生产者 ↔ 服务 的消息协议 v2（通用事件信封，JSON over WebSocket）。
 
-消息类型：
-  hello      扩展连接后首帧：上报浏览器身份
-  event      一条浏览事件（含 attention 时长）
-  heartbeat  心跳（维持连接、供服务判断扩展在线）
+一套信封、多源共用：
+  hello    : {type, source, ext_version, v}
+  event    : {type, source, event_id, ts, duration_ms, duration_kind,
+              subject:{type,name,title}, meta:{...}, profile}
+  heartbeat: {type}
 
-协议版本 v1。字段变更 = 协议演进，需同步 extension/ 与变更记忆。
+source 例：'browser-ext'（subject.type='web'，meta.url/transition）；
+将来 'window-agent'（subject.type='app'，meta.window_title...）。接收端只认信封。
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Literal
-from urllib.parse import urlsplit
+from typing import Any, Literal
 
-from pydantic import BaseModel, TypeAdapter, field_validator
+from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
 from core.events import Event
 
-PROTOCOL_VERSION = 1
-SOURCE_BROWSER_EXT = "browser-ext"
+PROTOCOL_VERSION = 2
+
+
+class Subject(BaseModel):
+    type: str = ""     # web | app | doc | terminal ...
+    name: str = ""     # 域名 / 进程名 / 文档名
+    title: str = ""    # 页面标题 / 窗口标题
 
 
 class HelloMsg(BaseModel):
     type: Literal["hello"]
-    browser: str = "unknown"
+    source: str = "unknown"
     ext_version: str = ""
     v: int = PROTOCOL_VERSION
 
@@ -34,19 +40,18 @@ class HeartbeatMsg(BaseModel):
 
 class EventMsg(BaseModel):
     type: Literal["event"]
+    source: str
     event_id: str
     ts: datetime
-    url: str
-    title: str = ""
-    transition: int = 0
-    duration_ms: int
-    duration_kind: Literal["attention", "page_open"] = "attention"
+    duration_ms: int = 0
+    duration_kind: str = "attention"
+    subject: Subject = Field(default_factory=Subject)
+    meta: dict[str, Any] = Field(default_factory=dict)
     profile: str = ""
 
     @field_validator("ts", mode="before")
     @classmethod
     def _parse_ts(cls, v):
-        # 接受 ISO8601 字符串，或 epoch 毫秒整数
         if isinstance(v, (int, float)):
             return datetime.fromtimestamp(v / 1000, tz=timezone.utc)
         return v
@@ -60,20 +65,17 @@ def parse_message(raw: str | bytes) -> AnyMsg:
     return _ADAPTER.validate_json(raw)
 
 
-def to_event(msg: EventMsg, browser: str) -> Event:
-    """协议消息 → 内部 Event 契约。"""
-    domain = (urlsplit(msg.url).hostname or "").lower()
-    profile = f"{browser}:{msg.profile}" if msg.profile else browser
+def to_event(msg: EventMsg) -> Event:
+    """协议消息 → 内部通用 Event 契约。"""
     return Event(
-        source=SOURCE_BROWSER_EXT,
-        ts=msg.ts,
-        url=msg.url,
-        domain=domain,
-        title=msg.title,
-        duration_ms=msg.duration_ms,
-        transition=msg.transition,
-        profile=profile,
-        visit_id=None,
+        source=msg.source,
         event_id=msg.event_id,
+        ts=msg.ts,
+        duration_ms=msg.duration_ms,
         duration_kind=msg.duration_kind,
+        subject_type=msg.subject.type,
+        subject_name=msg.subject.name,
+        subject_title=msg.subject.title,
+        meta=msg.meta,
+        profile=msg.profile,
     )
