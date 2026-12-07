@@ -74,10 +74,13 @@ class RoundRobinFileHandler(logging.Handler):
         super().close()
 
 
+_LEVELS = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40, "CRITICAL": 50}
+
+
 def setup_logging(module: str, logs_dir: str | Path, cfg) -> None:
     """按配置为进程配置根日志：写 logs/<module>/<module>.log_N（循环轮转）+ 控制台。"""
     root = logging.getLogger()
-    root.setLevel(getattr(logging, str(cfg.level).upper(), logging.INFO))
+    root.setLevel(_LEVELS[str(cfg.level).upper()])  # 非法级别 KeyError → fail-fast
     for h in list(root.handlers):
         root.removeHandler(h)
 

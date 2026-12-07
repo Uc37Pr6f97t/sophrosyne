@@ -16,8 +16,9 @@ import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 DEFAULT_PATH = "config/config.json"
 
@@ -86,9 +87,15 @@ class ExtensionCfg(BaseModel):
 
 
 class LoggingCfg(BaseModel):
-    level: str = "INFO"
+    # 阈值语义：设为 INFO 则 INFO 及以上都输出；非法值启动即报错（fail-fast）
+    level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     count: int = 5          # 每模块轮转份数（module.log_1..N，写满循环覆盖最老）
     max_bytes: int = 5_242_880  # 每份日志大小上限（字节，默认 5MB）
+
+    @field_validator("level", mode="before")
+    @classmethod
+    def _upper(cls, v):
+        return v.upper() if isinstance(v, str) else v
 
 
 class AppConfig(BaseModel):

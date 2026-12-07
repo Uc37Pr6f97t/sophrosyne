@@ -51,6 +51,19 @@ def test_json_edit_reflected():
     assert cfg.extension.policy()["max_sel"] == 200
 
 
+def test_logging_level_validation():
+    from appconfig import LoggingCfg
+    from pydantic import ValidationError
+
+    assert LoggingCfg(level="info").level == "INFO"   # 大小写归一
+    assert LoggingCfg().level == "INFO"
+    try:
+        LoggingCfg(level="INF")                       # 非法 → 报错（fail-fast）
+        raise AssertionError("应拒绝非法 level")
+    except ValidationError:
+        pass
+
+
 def test_missing_copies_example():
     d = Path(tempfile.mkdtemp())
     (d / "config.example.json").write_text(
