@@ -50,7 +50,9 @@ class EventWriter:
         now = datetime.now(timezone.utc).isoformat()
         rows = [
             (
-                e.source, e.event_id, e.ts.isoformat(), e.duration_ms,
+                e.source, e.event_id,
+                e.ts.astimezone(timezone.utc).isoformat(),  # 统一 UTC 存储，保证字符串范围比较正确
+                e.duration_ms,
                 e.duration_kind, e.subject_type, e.subject_name, e.subject_title,
                 json.dumps(e.meta, ensure_ascii=False), e.profile, now,
             )
