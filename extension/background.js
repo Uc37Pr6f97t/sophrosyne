@@ -14,20 +14,29 @@ let idleState = "active";
 
 // ── 内容采集（多挡位）：页面加载完成时 scripting 抽取，按 URL 缓存 ──
 const pageCache = {}; // url -> data
-let cfg = { level: 1, denylist: [] };
-chrome.storage.local.get({ level: 1, denylist: [] }, (c) => {
-  cfg.level = c.level; cfg.denylist = c.denylist || [];
+let cfg = { enabled: true, level: 1, denylist: [] };
+chrome.storage.local.get({ enabled: true, level: 1, denylist: [] }, (c) => {
+  cfg.enabled = c.enabled !== false;
+  cfg.level = c.level;
+  cfg.denylist = c.denylist || [];
 });
 chrome.storage.onChanged.addListener((ch) => {
+  if (ch.enabled) {
+    cfg.enabled = ch.enabled.newValue !== false;
+    if (!cfg.enabled) finalize(); // 关闭时立即结算当前段
+  }
   if (ch.level) cfg.level = ch.level.newValue;
   if (ch.denylist) cfg.denylist = ch.denylist.newValue;
 });
 
 function hostOfStr(u) { try { return new URL(u).hostname || ""; } catch (_) { return ""; } }
-function isDenied(host) { return (cfg.denylist || []).some((d) => d && host.includes(d)); }
+// 域名黑名单：命中自身或其子域（example.com 命中 www.example.com）
+function isDenied(host) {
+  return (cfg.denylist || []).some((d) => d && (host === d || host.endsWith("." + d)));
+}
 
 async function extractInTab(tabId, url) {
-  if (cfg.level <= 0) return;
+  if (!cfg.enabled || cfg.level <= 0) return;
   if (isDenied(hostOfStr(url))) return;
   try {
     const [res] = await chrome.scripting.executeScript({
@@ -141,6 +150,7 @@ async function finalize() {
 
 // 若当前确实处于"可见∩焦点∩非idle"，则开始计时
 async function startIfActive() {
+  if (!cfg.enabled) return;
   if (idleState !== "active") return;
   const tab = await activeTab();
   if (!tab || !tab.url || isInternal(tab.url)) return;

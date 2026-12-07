@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { width: 320px; font-family: system-ui, sans-serif; margin: 10px; font-size: 13px; color: #222; }
+    h4 { margin: 8px 0 6px; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; }
+    .row button { font-size: 12px; padding: 1px 8px; cursor: pointer; }
+    .empty { color: #999; }
+    select, input[type=text] { width: 100%; padding: 4px; box-sizing: border-box; }
+    .muted { color: #888; font-size: 12px; }
+    #list { max-height: 160px; overflow: auto; border: 1px solid #eee; border-radius: 4px; padding: 4px 6px; }
+    .btns { display: flex; gap: 6px; margin-top: 6px; }
+    button { padding: 4px 10px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="row"><strong>Sophrosyne 采集</strong>
+    <label><input type="checkbox" id="enabled" /> 启用</label>
+  </div>
+
+  <h4>内容挡位</h4>
+  <select id="level">
+    <option value="0">L0 · 仅标题/URL/时长</option>
+    <option value="1">L1 · 主题摘要（描述+小标题+选中，推荐）</option>
+    <option value="2">L2 · 全文（≤3000字）</option>
+  </select>
+
+  <h4>黑名单（命中及子域不采集内容）</h4>
+  <div id="list"></div>
+  <div class="btns">
+    <button id="addCurrent">＋ 添加当前网站</button>
+  </div>
+  <div class="btns">
+    <input type="text" id="addInput" placeholder="输入域名，如 example.com" style="flex:1" />
+    <button id="addBtn">添加</button>
+  </div>
+  <p class="muted">说明：关闭采集后不上报；黑名单命中强制 L0；改动即时生效（新页面）。</p>
+  <script src="popup.js"></script>
+</body>
+</html>

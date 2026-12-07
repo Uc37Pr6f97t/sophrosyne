@@ -10,6 +10,9 @@
   </style>
 </head>
 <body>
+  <h3>采集开关</h3>
+  <label><input type="checkbox" id="enabled" /> 启用采集</label>
+
   <h3>内容采集挡位</h3>
   <select id="level">
     <option value="0">L0 · 仅标题/URL/时长（最省，不采内容）</option>
@@ -18,8 +21,8 @@
   </select>
   <p class="hint">切换后对**新打开的页面**生效（已开页面需刷新）。</p>
 
-  <h3>敏感域名黑名单</h3>
-  <p class="hint">每行一个，命中则强制 L0（不采集任何内容）。邮箱/银行/支付等建议保留。</p>
+  <h3>敏感域名黑名单（命中及子域强制 L0）</h3>
+  <p class="hint">每行一个域名，例如 <code>example.com</code> 会同时屏蔽 <code>www.example.com</code>。</p>
   <textarea id="denylist" rows="8"></textarea>
 
   <p><button id="save">保存</button> <span id="status" class="hint"></span></p>
