@@ -10,11 +10,13 @@ from datetime import datetime, timedelta, timezone
 
 from summarize import report
 from summarize.aggregate import Aggregator
+from core import db as dbm
 
 
 class Service:
     def __init__(self, db_path: str, report_cfg) -> None:
         self.db = str(db_path)
+        dbm.connect(self.db).close()  # 确保 schema 就绪（mcp 单独启动也能建表）
         self.agg = Aggregator(report_cfg)
 
     def query_events(

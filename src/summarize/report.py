@@ -8,26 +8,11 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS reports (
-    day        TEXT PRIMARY KEY,
-    status     TEXT NOT NULL,          -- working | frozen
-    narrative  TEXT,
-    facts_json TEXT,
-    origin     TEXT,                   -- template | agent
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    frozen_at  TEXT
-);
-"""
+from core import db as dbm
 
 
 def _con(db_path: str) -> sqlite3.Connection:
-    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(str(db_path))
-    con.execute("PRAGMA busy_timeout=5000")
-    con.executescript(_SCHEMA)
-    return con
+    return dbm.connect(db_path)  # 打开连接并确保 schema 就绪（迁移版管理）
 
 
 def upsert(db_path: str, day: str, narrative: str, facts_json: str, origin: str = "template") -> bool:

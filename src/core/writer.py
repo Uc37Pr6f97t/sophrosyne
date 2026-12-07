@@ -6,43 +6,17 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core import db as dbm
 from core.events import Event
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS events (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    source        TEXT NOT NULL,
-    event_id      TEXT,
-    ts            TEXT NOT NULL,
-    duration_ms   INTEGER,
-    duration_kind TEXT,
-    subject_type  TEXT,
-    subject_name  TEXT,
-    subject_title TEXT,
-    meta_json     TEXT,
-    profile       TEXT,
-    received_at   TEXT NOT NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_events_eid
-    ON events(source, event_id) WHERE event_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
-CREATE INDEX IF NOT EXISTS idx_events_subject ON events(subject_type, subject_name);
-"""
 
 
 class EventWriter:
     def __init__(self, db_path: str | Path) -> None:
-        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-        self._con = sqlite3.connect(str(db_path))
-        # WAL：允许写入进程与 MCP 读取进程并发；busy_timeout 避免瞬时锁冲突
-        self._con.execute("PRAGMA journal_mode=WAL")
-        self._con.execute("PRAGMA busy_timeout=5000")
-        self._con.executescript(_SCHEMA)
-        self._con.commit()
+        # 打开连接并确保 schema 就绪（迁移版管理，见 core/db.py + migrations/）
+        self._con = dbm.connect(str(db_path))
 
     def flush(self, events: list[Event]) -> int:
         """批量写入，返回实际插入行数（去重后）。"""

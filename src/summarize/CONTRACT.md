@@ -31,6 +31,8 @@
 
 一套 schema 接纳所有来源；公共列 + 源特有字段进 `meta_json`。
 
+> **权威字段规格与迁移规则见 [`docs/数据库Schema.md`](../../docs/数据库Schema.md)**；改结构须新增 `src/core/migrations/NNNN_*.sql` + 更新该文档 + 变更记忆(数据库迁移) + 过 `tests/test_schema_contract.py`。下方为摘要。
+
 ```sql
 CREATE TABLE events (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
