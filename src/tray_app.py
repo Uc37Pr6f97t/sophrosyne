@@ -1,0 +1,171 @@
+"""Sophrosyne 系统托盘程序：后台托管「接入服务(src/main.py) + MCP服务(src/mcp_main.py)」。
+
+- 右下角托盘图标：右键菜单可看状态 / 打开数据目录 / 打开今日报告 / 重启 / 退出；
+- 子进程异常自动重启；
+- 单实例（避免重复起端口冲突）；
+- 用 pythonw.exe 启动即无控制台窗口；放入「启动」文件夹可开机自启。
+"""
+from __future__ import annotations
+
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pystray
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parents[1]
+PY = sys.executable
+CREATE_NO_WINDOW = 0x08000000
+DATA = ROOT / "data"
+LOCK_PORT = 8799  # 单实例锁：占用该本地端口
+
+PROCS: dict[str, subprocess.Popen] = {}
+_lock_sock = None
+
+
+def _env() -> dict:
+    e = os.environ.copy()
+    e["PYTHONPATH"] = str(ROOT / "src")
+    e["PYTHONIOENCODING"] = "utf-8"
+    return e
+
+
+def _log(name: str):
+    DATA.mkdir(exist_ok=True)
+    return open(DATA / f"{name}.log", "a", encoding="utf-8")
+
+
+def start_child(name: str, script: str) -> None:
+    if name in PROCS and PROCS[name].poll() is None:
+        return
+    log = _log(name)
+    PROCS[name] = subprocess.Popen(
+        [PY, str(ROOT / script)],
+        cwd=str(ROOT), env=_env(),
+        stdout=log, stderr=subprocess.STDOUT,
+        creationflags=CREATE_NO_WINDOW,
+    )
+
+
+def stop_child(name: str) -> None:
+    p = PROCS.get(name)
+    if p and p.poll() is None:
+        try:
+            p.terminate()
+            p.wait(timeout=5)
+        except Exception:
+            try:
+                p.kill()
+            except Exception:
+                pass
+
+
+def start_all() -> None:
+    start_child("ingest", "src/main.py")
+    start_child("mcp", "src/mcp_main.py")
+
+
+def stop_all() -> None:
+    for n in list(PROCS):
+        stop_child(n)
+
+
+def _alive() -> bool:
+    return all(p.poll() is None for p in PROCS.values()) and len(PROCS) == 2
+
+
+def _status_text() -> str:
+    if not PROCS:
+        return "未启动"
+    parts = []
+    for n, p in PROCS.items():
+        parts.append(f"{n}:{'●' if p.poll() is None else '○'}")
+    return "运行中" if _alive() else "部分停止 " + " ".join(parts)
+
+
+def _icon_image() -> Image.Image:
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((6, 6, 58, 58), radius=14, fill=(13, 148, 136, 255))
+    d.text((22, 18), "S", fill=(255, 255, 255, 255))
+    return img
+
+
+icon: pystray.Icon = None  # type: ignore
+
+
+def _open_dir() -> None:
+    DATA.mkdir(exist_ok=True)
+    os.startfile(str(DATA))  # type: ignore[attr-defined]
+
+
+def _open_report() -> None:
+    files = sorted(DATA.glob("report_*.md"))
+    if files:
+        os.startfile(str(files[-1]))  # type: ignore[attr-defined]
+
+
+def _restart() -> None:
+    stop_all()
+    time.sleep(0.5)
+    start_all()
+    if icon:
+        icon.update_menu()
+
+
+def _quit() -> None:
+    stop_all()
+    if icon:
+        icon.stop()
+
+
+def _supervise() -> None:
+    """每 5s 巡检，子进程挂了自动重启。"""
+    while True:
+        time.sleep(5)
+        for name, script in (("ingest", "src/main.py"), ("mcp", "src/mcp_main.py")):
+            p = PROCS.get(name)
+            if p is None or p.poll() is not None:
+                start_child(name, script)
+        if icon:
+            try:
+                icon.update_menu()
+            except Exception:
+                pass
+
+
+def main() -> None:
+    global _lock_sock, icon
+    # 单实例
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", LOCK_PORT))
+        s.listen(1)
+        _lock_sock = s
+    except OSError:
+        # 已有实例在跑
+        sys.exit(0)
+
+    start_all()
+    threading.Thread(target=_supervise, daemon=True).start()
+
+    menu = pystray.Menu(
+        pystray.MenuItem(lambda _: "状态: " + _status_text(), None, enabled=False),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("打开数据目录", lambda: _open_dir()),
+        pystray.MenuItem("打开今日报告", lambda: _open_report()),
+        pystray.MenuItem("重启服务", lambda: _restart()),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("退出", lambda: _quit()),
+    )
+    icon = pystray.Icon("sophrosyne", _icon_image(), "Sophrosyne 日省", menu)
+    icon.run()
+
+
+if __name__ == "__main__":
+    main()
