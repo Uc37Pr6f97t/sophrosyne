@@ -22,14 +22,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 PY = sys.executable
 
-from config import CollectorConfig  # noqa: E402
+from config import settings  # noqa: E402
 from core.maintenance import purge_old_events  # noqa: E402
+
 CREATE_NO_WINDOW = 0x08000000
-DATA = ROOT / "data"
-LOGS = DATA / "logs"
-REPORTS = DATA / "reports"
-DBDIR = DATA / "db"
-LOCK_PORT = 8799  # 单实例锁：占用该本地端口
+DATA = ROOT / settings.data_dir
+LOGS = ROOT / settings.logs_dir
+REPORTS = ROOT / settings.reports_dir
+DBDIR = (ROOT / settings.db_path).parent
+LOCK_PORT = settings.lock_port  # 单实例锁：占用该本地端口
 
 PROCS: dict[str, subprocess.Popen] = {}
 _lock_sock = None
@@ -137,9 +138,9 @@ def _quit() -> None:
 
 
 def _supervise() -> None:
-    """每 5s 巡检，子进程挂了自动重启。"""
+    """按 settings.supervisor_interval_s 巡检，子进程挂了自动重启。"""
     while True:
-        time.sleep(5)
+        time.sleep(settings.supervisor_interval_s)
         for name, script in (("ingest", "src/main.py"), ("mcp", "src/mcp_main.py")):
             p = PROCS.get(name)
             if p is None or p.poll() is not None:
@@ -154,10 +155,9 @@ def _supervise() -> None:
 def purge_once() -> tuple[int, str | None]:
     """按保留期归档+清理过期事件（尽力而为，不抛）。"""
     try:
-        cfg = CollectorConfig()
-        db = ROOT / cfg.db_path
-        arch = db.parent / "archive"
-        return purge_old_events(str(db), cfg.retention_days, str(arch))
+        db = ROOT / settings.db_path
+        arch = ROOT / settings.archive_dir
+        return purge_old_events(str(db), settings.retention_days, str(arch))
     except Exception:
         return 0, None
 
@@ -165,7 +165,7 @@ def purge_once() -> tuple[int, str | None]:
 def _purge_loop() -> None:
     purge_once()  # 启动先跑一次
     while True:
-        time.sleep(24 * 3600)
+        time.sleep(settings.purge_interval_h * 3600)
         purge_once()
 
 
@@ -186,10 +186,7 @@ def main() -> None:
     threading.Thread(target=_supervise, daemon=True).start()
     threading.Thread(target=_purge_loop, daemon=True).start()
 
-    try:
-        _days = CollectorConfig().retention_days
-    except Exception:
-        _days = 60
+    _days = settings.retention_days
     menu = pystray.Menu(
         pystray.MenuItem(lambda _: "状态: " + _status_text(), None, enabled=False),
         pystray.Menu.SEPARATOR,

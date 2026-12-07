@@ -2,9 +2,31 @@
 // 定义：attention = 标签页可见 ∩ 窗口有焦点 ∩ 非 idle
 // 通过 WebSocket 推送到本地服务；断线自动重连；心跳保活。
 
-const WS_URL = "ws://127.0.0.1:8765/?token=dev-token"; // 部署时改成与 config.ws_token 一致
 const RECONNECT_MS = 3000;
-const PARTIAL_FLUSH_MS = 60_000; // 长页面每 >=1 分钟增量上报一次
+// 连接配置（弹窗填写，存 storage；默认值兜底）
+let conn = { host: "127.0.0.1", port: 8765, token: "dev-token" };
+// 运营策略/上限（连上后由 hello ack 的 ext_config 下发覆盖；不含用户偏好）
+let policy = { min_segment_ms: 1000, partial_flush_ms: 60000, heartbeat_min: 0.5,
+  idle_s: 60, max_desc: 400, max_headings: 10, max_text: 3000, max_sel: 400 };
+
+chrome.storage.local.get({ wsHost: "127.0.0.1", wsPort: 8765, wsToken: "dev-token" }, (c) => {
+  conn.host = c.wsHost; conn.port = c.wsPort; conn.token = c.wsToken;
+  connect();
+});
+chrome.storage.onChanged.addListener((ch) => {
+  if (ch.wsHost || ch.wsPort || ch.wsToken) {
+    chrome.storage.local.get({ wsHost: "127.0.0.1", wsPort: 8765, wsToken: "dev-token" }, (c) => {
+      conn.host = c.wsHost; conn.port = c.wsPort; conn.token = c.wsToken;
+      try { if (ws) ws.close(); } catch (_) {}
+    });
+  }
+});
+function applyPolicy(p) {
+  if (!p) return;
+  Object.assign(policy, p);
+  if (chrome.idle.setDetectionInterval && p.idle_s) chrome.idle.setDetectionInterval(p.idle_s);
+  if (p.heartbeat_min) { try { chrome.alarms.create("hb", { periodInMinutes: p.heartbeat_min }); } catch (_) {} }
+}
 
 let ws = null;
 let connected = false;
@@ -41,19 +63,18 @@ async function extractInTab(tabId, url) {
   try {
     const [res] = await chrome.scripting.executeScript({
       target: { tabId },
-      args: [cfg.level],
-      func: (level) => {
-        const MAX_DESC = 400, MAX_HEADINGS = 10, MAX_TEXT = 3000, MAX_SEL = 400;
+      args: [cfg.level, policy],
+      func: (level, pol) => {
         const out = {};
         const md = document.querySelector('meta[name="description"]');
-        if (md && md.content) out.description = md.content.slice(0, MAX_DESC);
+        if (md && md.content) out.description = md.content.slice(0, pol.max_desc);
         const heads = Array.from(document.querySelectorAll("h1,h2,h3"))
           .map((e) => (e.innerText || "").trim()).filter(Boolean)
-          .slice(0, MAX_HEADINGS).map((s) => s.slice(0, 100));
+          .slice(0, pol.max_headings).map((s) => s.slice(0, 100));
         if (heads.length) out.headings = heads;
         const sel = (window.getSelection && window.getSelection().toString().trim()) || "";
-        if (sel) out.selection = sel.slice(0, MAX_SEL);
-        if (level >= 2 && document.body) out.text = (document.body.innerText || "").slice(0, MAX_TEXT);
+        if (sel) out.selection = sel.slice(0, pol.max_sel);
+        if (level >= 2 && document.body) out.text = (document.body.innerText || "").slice(0, pol.max_text);
         return out;
       },
     });
@@ -101,11 +122,15 @@ function send(obj) {
 }
 
 function connect() {
-  try { ws = new WebSocket(WS_URL); } catch (_) { scheduleReconnect(); return; }
+  const url = `ws://${conn.host}:${conn.port}/?token=${encodeURIComponent(conn.token)}`;
+  try { ws = new WebSocket(url); } catch (_) { scheduleReconnect(); return; }
   ws.onopen = () => {
     connected = true;
-    send({ type: "hello", source: "browser-ext", ext_version: "0.1.0", v: 2 });
+    send({ type: "hello", source: "browser-ext", ext_version: "0.2.0", v: 2 });
     if (current) current.startedAt = now(); // 重连后从此刻续计
+  };
+  ws.onmessage = (ev) => {
+    try { const m = JSON.parse(ev.data); if (m && m.ext_config) applyPolicy(m.ext_config); } catch (_) {}
   };
   ws.onclose = () => { connected = false; scheduleReconnect(); };
   ws.onerror = () => { try { ws.close(); } catch (_) {} };
@@ -134,7 +159,7 @@ function lastFocusedWindow() {
 async function finalize() {
   if (!current) return;
   const dur = now() - current.startedAt;
-  if (dur >= 1000) {
+  if (dur >= policy.min_segment_ms) {
     send({
       type: "event",
       source: "browser-ext",
@@ -186,13 +211,13 @@ chrome.idle.onStateChanged.addListener(async (s) => {
   if (s !== "active") await finalize();
   else await startIfActive();
 });
-if (chrome.idle.setDetectionInterval) chrome.idle.setDetectionInterval(60);
+if (chrome.idle.setDetectionInterval) chrome.idle.setDetectionInterval(policy.idle_s);
 
 // ── 心跳 + 长页面增量上报 ──
 async function flushPartial() {
   if (!current) return;
   const dur = now() - current.startedAt;
-  if (dur >= PARTIAL_FLUSH_MS) {
+  if (dur >= policy.partial_flush_ms) {
     send({
       type: "event",
       source: "browser-ext",
@@ -208,7 +233,7 @@ async function flushPartial() {
   }
 }
 
-chrome.alarms.create("hb", { periodInMinutes: 0.5 });
+chrome.alarms.create("hb", { periodInMinutes: policy.heartbeat_min });
 chrome.alarms.onAlarm.addListener(async (a) => {
   if (a.name !== "hb") return;
   send({ type: "heartbeat" });
@@ -216,5 +241,4 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   await flushPartial();
 });
 
-connect();
 startIfActive();

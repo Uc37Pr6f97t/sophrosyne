@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from urllib.parse import parse_qs, urlparse
@@ -13,7 +14,7 @@ from urllib.parse import parse_qs, urlparse
 import websockets
 from websockets.asyncio.server import ServerConnection
 
-from config import CollectorConfig
+from config import settings
 from core.double_buffer import DoubleBuffer
 from core.events import Event
 from core.writer import EventWriter
@@ -63,7 +64,9 @@ class Receiver:
                 if isinstance(msg, HelloMsg):
                     source = msg.source
                     log.info("hello: source=%s ver=%s", msg.source, msg.ext_version)
-                    await ws.send('{"type":"ack","hello":true,"v":2}')
+                    ack = {"type": "ack", "hello": True, "v": 2,
+                           "ext_config": settings.ext_policy()}
+                    await ws.send(json.dumps(ack))
                 elif isinstance(msg, HeartbeatMsg):
                     self.last_heartbeat = time.time()
                     await ws.send('{"type":"ack"}')

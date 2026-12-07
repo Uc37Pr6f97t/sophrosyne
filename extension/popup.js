@@ -35,12 +35,27 @@ function addHost(h) {
   if (h && !deny.includes(h)) { deny.push(h); save({ denylist: deny }); render(); }
 }
 
-chrome.storage.local.get({ enabled: true, level: 1, denylist: DEFAULT_DENY }, (c) => {
-  $("enabled").checked = c.enabled !== false;
-  $("level").value = String(c.level);
-  deny = (c.denylist || []).slice();
-  render();
-});
+chrome.storage.local.get(
+  { enabled: true, level: 1, denylist: DEFAULT_DENY,
+    wsHost: "127.0.0.1", wsPort: 8765, wsToken: "dev-token" },
+  (c) => {
+    $("enabled").checked = c.enabled !== false;
+    $("level").value = String(c.level);
+    deny = (c.denylist || []).slice();
+    render();
+    $("wsHost").value = c.wsHost || "127.0.0.1";
+    $("wsPort").value = c.wsPort || 8765;
+    $("wsToken").value = c.wsToken || "dev-token";
+  }
+);
+
+$("saveConn").onclick = () => {
+  const host = ($("wsHost").value || "127.0.0.1").trim();
+  const port = parseInt($("wsPort").value, 10) || 8765;
+  const token = ($("wsToken").value || "").trim();
+  save({ wsHost: host, wsPort: port, wsToken: token });
+  $("connStatus").textContent = "已保存，正在重连…";
+};
 
 $("enabled").onchange = () => save({ enabled: $("enabled").checked });
 $("level").onchange = () => save({ level: parseInt($("level").value, 10) });

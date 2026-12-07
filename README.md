@@ -41,6 +41,12 @@ sophrosyne/
 3. **启动服务**：双击 `启动托盘.vbs`（Windows 托盘，无黑窗；已可配开机自启）——它托管「接入 `main.py` + MCP `mcp_main.py`」两进程。
 4. **用**：点扩展图标 → 开关 / 挡位 / 黑名单；右键托盘图标 → 状态 / 打开数据目录 / 打开今日报告 / 重启 / 清理过期数据。
 
+## 配置
+
+- **服务端**：所有配置集中在 `src/config.py` 的 `Settings`（pydantic-settings），可用环境变量 `SOPHROSYNE_*` 或 `.env` 覆盖；分组：路径 / 缓冲 / 保留 / WS / MCP / 报告 / 托盘 / 扩展策略。
+- **扩展连接**（host / port / token）：点扩展图标 → 弹窗「连接配置」填写；`python tools/show_config.py` 打印当前值照填。
+- **扩展采集策略/上限**（阈值、内容长度等）：连上后由服务端 **hello ack 下发**，不用手改扩展。
+
 ## 数据与隐私
 
 - 全部**本地**运行，token 鉴权（`SOPHROSYNE_WS_TOKEN` / `SOPHROSYNE_MCP_TOKEN`）；

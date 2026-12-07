@@ -3,7 +3,7 @@
 口径：
 - total_ms：所有事件 duration 之和；attention_ms：仅 duration_kind=="attention"；
 - group_by ∈ {subject, subject_type, source, hour}；
-- 日期/小时按本地固定 +08:00（中国无 DST）；
+- 日期/小时按配置时区（默认 +08:00，中国无 DST）；
 - 每次全量重算、无累积误差。
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-CHINA_OFFSET_HOURS = 8
+from config import settings  # 配置源（时区/上限等）
 
 _GROUP_COL = {
     "subject": "subject_name",
@@ -47,9 +47,11 @@ class Facts:
         }
 
 
-def day_bounds_utc(day: str, off_h: int = CHINA_OFFSET_HOURS) -> tuple[str, str]:
+def day_bounds_utc(day: str, off_h: int | None = None) -> tuple[str, str]:
     from datetime import date, time
 
+    if off_h is None:
+        off_h = settings.tz_offset_hours
     d = date.fromisoformat(day)
     tz = timezone(timedelta(hours=off_h))
     start = datetime.combine(d, time.min, tzinfo=tz).astimezone(timezone.utc)
@@ -62,11 +64,15 @@ def aggregate_range(
     ts_from: str,
     ts_to: str,
     group_by: str = "subject",
-    off_h: int = CHINA_OFFSET_HOURS,
-    limit: int = 50,
+    off_h: int | None = None,
+    limit: int | None = None,
 ) -> Facts:
     if group_by not in _GROUP_COL:
         raise ValueError(f"group_by must be one of {list(_GROUP_COL)}")
+    if off_h is None:
+        off_h = settings.tz_offset_hours
+    if limit is None:
+        limit = settings.aggregate_top_n
     from pathlib import Path
 
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)

@@ -20,6 +20,14 @@
     <label><input type="checkbox" id="enabled" /> 启用</label>
   </div>
 
+  <h4>连接配置（服务端 host:port 与 token）</h4>
+  <div class="btns">
+    <input type="text" id="wsHost" placeholder="host" style="flex:2" />
+    <input type="text" id="wsPort" placeholder="port" style="flex:1" />
+  </div>
+  <input type="text" id="wsToken" placeholder="token（与服务端 SOPHROSYNE_WS_TOKEN 一致）" />
+  <div class="btns"><button id="saveConn">保存连接</button><span id="connStatus" class="muted"></span></div>
+
   <h4>内容挡位</h4>
   <select id="level">
     <option value="0">L0 · 仅标题/URL/时长</option>
