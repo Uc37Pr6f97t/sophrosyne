@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from collectors.browser.normalize import rows_to_events
+from collectors.browser.normalize import rows_to_events, _is_internal
 from core.events import Event
 
 
@@ -70,6 +70,16 @@ def test_webkit_timestamp_conversion():
     evs = rows_to_events(rows, browser="chrome", profile="Default")
     # 13200000000000000 us → unix 1555526400 → 2019-10-20（常数 11644473600 正确）
     assert evs[0].ts.year == 2019
+
+
+def test_private_ip_range():
+    # 172.16~31 是私网，172.15/172.32 是公网
+    assert _is_internal("http://172.16.0.5/", (), True)
+    assert _is_internal("http://172.31.255.254/", (), True)
+    assert not _is_internal("http://172.15.0.1/", (), True)
+    assert not _is_internal("http://172.32.0.1/", (), True)
+    assert _is_internal("http://192.168.1.1/", (), True)
+    assert not _is_internal("https://8.8.8.8/", (), True)
 
 
 if __name__ == "__main__":

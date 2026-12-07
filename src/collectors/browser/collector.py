@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS events (
     source TEXT NOT NULL, ts TEXT NOT NULL, url TEXT, domain TEXT,
     title TEXT, duration_ms INTEGER, transition INTEGER,
     profile TEXT, visit_id INTEGER);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_events_profile_visit
+    ON events(profile, visit_id) WHERE visit_id IS NOT NULL AND visit_id > 0;
 """
 
 
@@ -58,13 +60,21 @@ class BrowserCollector:
             if snap is None:
                 continue
             try:
-                rows = query.fetch_new_rows(snap, self._cursor(bp))
+                cursor = self._cursor(bp)
+                rows = query.fetch_new_rows(snap, cursor)
             except query.SchemaDrift as e:
                 log.error("schema 漂移，跳过 %s:%s: %s", bp.browser, bp.profile, e)
-                snap.unlink(missing_ok=True)
+                continue
+            except sqlite3.DatabaseError as e:
+                log.warning("查询失败，跳过 %s:%s: %s", bp.browser, bp.profile, e)
                 continue
             finally:
                 snap.unlink(missing_ok=True)
+            if not rows:
+                continue
+            # 游标取"原始行"的最大 visit_time（含被过滤/聚合掉的行），精确整数
+            # —— 不能用规范化后事件回算：过滤掉的内部页否则永不推进游标（会重扫）
+            raw_max_us = max(r.visit_time_us for r in rows)
             events = normalize.rows_to_events(
                 rows,
                 browser=bp.browser,
@@ -74,11 +84,10 @@ class BrowserCollector:
             )
             for ev in events:
                 self.buffer.push(ev)
-            batch = self.buffer.swap()
-            if batch:
-                self._flush(batch)
-            key = f"{bp.browser}:{bp.profile}"
-            counts[key] = counts.get(key, 0) + len(events)
+            batch = self.buffer.swap() or []
+            self._flush(batch, f"{bp.browser}:{bp.profile}", raw_max_us)
+            self.buffer.drain()  # 清 flushing，保证 pending 语义正确
+            counts[f"{bp.browser}:{bp.profile}"] = len(events)
         return counts
 
     def run_forever(self) -> None:
@@ -101,33 +110,33 @@ class BrowserCollector:
         ).fetchone()
         return row[0] if row else 0
 
-    def _flush(self, events: list[Event]) -> None:
-        """事务：events 入库 + 游标推进，原子。"""
+    def _flush(self, events: list[Event], profile_key: str, cursor_us: int) -> None:
+        """事务：events 入库 + 游标推进（精确整数），原子。
+
+        cursor_us 由调用方传入原始行的最大 visit_time（整数），
+        不再从 datetime 浮点回算（会丢 µs 精度）；且它来自 raw rows，
+        覆盖被过滤/聚合掉的行，避免游标停滞重扫。
+        """
         now = datetime.now(timezone.utc).isoformat()
-        per_profile: dict[str, int] = {}
         with self._con:
-            self._con.executemany(
-                """INSERT INTO events
-                   (source, ts, url, domain, title, duration_ms, transition, profile, visit_id)
-                   VALUES (?,?,?,?,?,?,?,?,?)""",
-                [
-                    (
-                        e.source, e.ts.isoformat(), e.url, e.domain, e.title,
-                        e.duration_ms, e.transition, e.profile, e.visit_id,
-                    )
-                    for e in events
-                ],
-            )
-            for e in events:
-                # 游标 = 该 profile 已处理的最大 visit_time（WebKit 微秒）
-                us = int(e.ts.timestamp() * 1_000_000) + 11644473600 * 1_000_000
-                per_profile[e.profile] = max(per_profile.get(e.profile, 0), us)
-            for profile, us in per_profile.items():
-                browser, _, prof = profile.partition(":")
-                self._con.execute(
-                    """INSERT INTO browser_cursors (browser, profile, cursor_us, updated_at)
-                       VALUES (?,?,?,?)
-                       ON CONFLICT(browser, profile) DO UPDATE
-                       SET cursor_us=excluded.cursor_us, updated_at=excluded.updated_at""",
-                    (browser, prof, us, now),
+            if events:
+                self._con.executemany(
+                    """INSERT OR IGNORE INTO events
+                       (source, ts, url, domain, title, duration_ms, transition, profile, visit_id)
+                       VALUES (?,?,?,?,?,?,?,?,?)""",
+                    [
+                        (
+                            e.source, e.ts.isoformat(), e.url, e.domain, e.title,
+                            e.duration_ms, e.transition, e.profile, e.visit_id,
+                        )
+                        for e in events
+                    ],
                 )
+            browser, _, prof = profile_key.partition(":")
+            self._con.execute(
+                """INSERT INTO browser_cursors (browser, profile, cursor_us, updated_at)
+                   VALUES (?,?,?,?)
+                   ON CONFLICT(browser, profile) DO UPDATE
+                   SET cursor_us=excluded.cursor_us, updated_at=excluded.updated_at""",
+                (browser, prof, cursor_us, now),
+            )

@@ -17,6 +17,19 @@ from core.events import Event
 _WEBKIT_TO_UNIX_S = 11644473600  # 冻结区常数，spike 实测确认
 
 
+def _is_private_host(host: str) -> bool:
+    """判断内网/本机主机名（RFC1918 + loopback）。172 段仅 16~31 才是私网。"""
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return True
+    if host.startswith("192.168.") or host.startswith("10."):
+        return True
+    if host.startswith("172."):
+        parts = host.split(".")
+        if len(parts) >= 2 and parts[1].isdigit() and 16 <= int(parts[1]) <= 31:
+            return True
+    return False
+
+
 def _is_internal(
     url: str, exclude_schemes: tuple[str, ...], exclude_localhost: bool = True
 ) -> bool:
@@ -28,9 +41,7 @@ def _is_internal(
         return True
     if scheme in ("http", "https") and exclude_localhost:
         host = (urlsplit(url).hostname or "").lower()
-        if host in ("localhost", "127.0.0.1", "::1") or host.startswith(
-            ("192.168.", "10.", "172.")
-        ):
+        if _is_private_host(host):
             return True
     return False
 
