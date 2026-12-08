@@ -5,6 +5,7 @@
   },
   "panel": {
     "host": "127.0.0.1", "port": 8767, "token": "",
+    "extra_hosts": [],
     "csrf_header": "X-Sophrosyne-CSRF",
     "cache_ttl_s": 30,
     "default_range_days": 30, "calendar_days": 90, "top_n": 10

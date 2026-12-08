@@ -6,13 +6,15 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import Callable
 
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from appconfig import PanelCfg
 from .metrics import build_days, build_weekday_hour, day_summary, top_groups
-from .ports import DataSource, SubjectNamer
+from .ports import DataSource, ReportEngine, ReportWriter, SubjectNamer
+from .report import generate
 
 GROUP_BY = ("subject", "subject_type", "source", "hour")
 
@@ -37,9 +39,20 @@ def build_api_routes(
     namer: SubjectNamer | None = None,
     *,
     version: str = "0.1.0",
+    writer: ReportWriter | None = None,
+    engine: ReportEngine | None = None,
+    tz_offset_hours: int = 8,
+    md_export: Callable[[str], str | None] | None = None,
 ) -> list[Route]:
     def health(request) -> JSONResponse:
-        return JSONResponse({"status": "ok", "version": version, "llm_namer": namer is not None})
+        return JSONResponse(
+            {
+                "status": "ok",
+                "version": version,
+                "llm_namer": namer is not None,
+                "report_engine": engine is not None,
+            }
+        )
 
     def days(request) -> JSONResponse:
         try:
@@ -113,10 +126,42 @@ def build_api_routes(
             }
         )
 
+    def day_report(request) -> JSONResponse:
+        """**面板唯一的写操作**：无报告则生成首版，有报告则增量更新（frozen 拒绝覆盖）。"""
+        day = request.path_params["day"]
+        try:
+            date.fromisoformat(day)
+        except ValueError:
+            return _bad("day 必须是 YYYY-MM-DD")
+        if writer is None or engine is None:
+            return JSONResponse({"error": "未配置日报引擎"}, status_code=503)
+        try:
+            result = generate(
+                day,
+                source,
+                writer,
+                engine,
+                tz_offset_hours=tz_offset_hours,
+                md_export=md_export,
+            )
+        except Exception as e:  # 不把内部细节漏到响应体
+            return JSONResponse(
+                {"day": day, "ok": False, "action": "error", "reason": type(e).__name__},
+                status_code=500,
+            )
+        if result["ok"]:
+            status = 200
+        elif result["action"] in ("frozen", "refused"):
+            status = 409
+        else:
+            status = 502
+        return JSONResponse({"day": day, **result}, status_code=status)
+
     return [
         Route("/api/health", health, methods=["GET"]),
         Route("/api/days", days, methods=["GET"]),
         Route("/api/heatmap", heatmap, methods=["GET"]),
         Route("/api/range", range_, methods=["GET"]),
         Route("/api/day/{day}", day_detail, methods=["GET"]),
+        Route("/api/day/{day}/report", day_report, methods=["POST"]),
     ]

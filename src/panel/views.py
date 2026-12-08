@@ -23,6 +23,8 @@ def build_view_routes(
     source: DataSource,
     namer: SubjectNamer | None,
     templates: Jinja2Templates,
+    *,
+    report_enabled: bool = False,
 ) -> list[Route]:
     def _day_payload(day: str) -> dict:
         facts = source.facts(*source.day_bounds(day), "subject")
@@ -68,6 +70,7 @@ def build_view_routes(
                 "prev_day": shift_day(day, -1),
                 "next_day": shift_day(day, 1),
                 "today": source.today(),
+                "report_enabled": report_enabled,
                 **_day_payload(day),
             },
         )

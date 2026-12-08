@@ -105,6 +105,7 @@ class PanelCfg(BaseModel):
 
     host: str = "127.0.0.1"
     port: int = 8767
+    extra_hosts: list[str] = Field(default_factory=list)  # 额外允许的 Host（如 Tailscale Serve 的 tailnet 域名）
     token: str = ""  # 先按空：安全靠 Host 白名单 + CSRF 头 + 只绑 127.0.0.1
     csrf_header: str = "X-Sophrosyne-CSRF"
     cache_ttl_s: float = 30.0  # 取数缓存 TTL（<=0 关闭）

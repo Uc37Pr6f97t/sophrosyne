@@ -7,16 +7,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from appconfig import PanelCfg  # noqa: E402  配置模型归 appconfig
 from panel import build_app  # noqa: E402
+from panel.ports import ReportDraft  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
 BASE = "http://127.0.0.1:8767"
+CSRF = {"X-Sophrosyne-CSRF": "1"}
+
+_DEFAULT_REPORT = {
+    "day": "2026-12-08",
+    "status": "working",
+    "narrative": "测试日报",
+    "origin": "agent",
+    "updated_at": "2026-12-08T01:00:00+00:00",
+    "facts_json": "{}",
+}
 
 
 class FakeSource:
-    """实现 DataSource 端口的测试替身。"""
+    """实现 DataSource + ReportWriter 端口的测试替身。"""
 
-    def __init__(self):
+    def __init__(self, report=_DEFAULT_REPORT):
         self.calls = []
+        self.written = []
+        self._report = report
 
     def today(self):
         return "2026-12-08"
@@ -43,13 +56,33 @@ class FakeSource:
         }
 
     def report(self, day):
-        return {
-            "day": day,
-            "status": "working",
-            "narrative": "测试日报",
-            "origin": "agent",
-            "updated_at": "2026-12-08T01:00:00+00:00",
-        }
+        return self._report
+
+    def events(self, ts_from, ts_to, limit=500):
+        return [
+            {
+                "ts": "2026-12-08T06:00:00+00:00",
+                "subject_name": "csdn.net",
+                "subject_title": "标题",
+                "duration_ms": 60_000,
+                "meta": {"description": "描述"},
+            }
+        ]
+
+    def put_report(self, day, narrative, origin="agent"):
+        self.written.append((day, narrative, origin))
+        self._report = {**_DEFAULT_REPORT, "day": day, "narrative": narrative, "origin": origin}
+        return True
+
+
+class FakeEngine:
+    def __init__(self, draft=None):
+        self._draft = draft or ReportDraft("生成的叙事", "agent")
+        self.payloads = []
+
+    def draft(self, payload):
+        self.payloads.append(payload)
+        return self._draft
 
 
 class FakeNamer:
@@ -61,8 +94,11 @@ class FakeNamer:
         return {i["subject_name"]: "CSDN 社区" for i in items}
 
 
-def _client(namer=None, cfg=None):
-    return TestClient(build_app(cfg or PanelCfg(), FakeSource(), namer=namer), base_url=BASE)
+def _client(namer=None, cfg=None, engine=None, source=None):
+    src = source or FakeSource()
+    return TestClient(
+        build_app(cfg or PanelCfg(), src, namer=namer, writer=src, engine=engine), base_url=BASE
+    )
 
 
 # ── API ──
@@ -180,3 +216,57 @@ def test_unknown_api_path_returns_json_error():
     r = _client().get("/api/nope")
     assert r.status_code == 404
     assert r.json()["error"]
+
+
+# ── 日报开关（唯一的写操作）──
+def test_report_engine_flag_in_health():
+    assert _client().get("/api/health").json()["report_engine"] is False
+    assert _client(engine=FakeEngine()).get("/api/health").json()["report_engine"] is True
+
+
+def test_post_report_creates_then_updates():
+    src = FakeSource(report=None)  # 无报告 → 首版
+    c = _client(engine=FakeEngine(), source=src)
+    r1 = c.post("/api/day/2026-12-08/report", headers=CSRF)
+    assert r1.status_code == 200
+    assert r1.json()["action"] == "created" and r1.json()["origin"] == "agent"
+    r2 = c.post("/api/day/2026-12-08/report", headers=CSRF)  # 已有报告 → 增量更新
+    assert r2.status_code == 200 and r2.json()["action"] == "updated"
+    assert len(src.written) == 2
+
+
+def test_post_report_passes_previous_narrative_for_incremental():
+    src = FakeSource()  # 默认已有报告
+    engine = FakeEngine()
+    c = _client(engine=engine, source=src)
+    c.post("/api/day/2026-12-08/report", headers=CSRF)
+    assert engine.payloads[0]["previous_narrative"] == "测试日报"
+    assert engine.payloads[0]["delta"]["first_version"] is False
+
+
+def test_post_report_frozen_is_conflict():
+    src = FakeSource(report={**_DEFAULT_REPORT, "status": "frozen"})
+    c = _client(engine=FakeEngine(), source=src)
+    r = c.post("/api/day/2026-12-08/report", headers=CSRF)
+    assert r.status_code == 409 and r.json()["action"] == "frozen"
+    assert src.written == []
+
+
+def test_post_report_without_engine_503():
+    r = _client().post("/api/day/2026-12-08/report", headers=CSRF)
+    assert r.status_code == 503 and "未配置日报引擎" in r.json()["error"]
+
+
+def test_post_report_bad_day_400():
+    r = _client(engine=FakeEngine()).post("/api/day/2026-13-99/report", headers=CSRF)
+    assert r.status_code == 400
+
+
+def test_post_report_requires_csrf_header():
+    r = _client(engine=FakeEngine()).post("/api/day/2026-12-08/report")
+    assert r.status_code == 403 and "X-Sophrosyne-CSRF" in r.json()["error"]
+
+
+def test_day_page_shows_switch_when_engine_present():
+    assert 'id="report-switch"' in _client(engine=FakeEngine()).get("/day/2026-12-08").text
+    assert 'id="report-switch"' not in _client().get("/day/2026-12-08").text

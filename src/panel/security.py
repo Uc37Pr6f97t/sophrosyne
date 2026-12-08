@@ -16,13 +16,21 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 def allowed_hosts(cfg) -> set[str]:
-    """按配置生成 Host 头白名单（防 DNS rebinding）：主机名与 主机名:端口 两种形式。"""
-    hosts = {cfg.host, "127.0.0.1", "localhost", "[::1]"}
-    out: set[str] = set()
-    for h in hosts:
-        out.add(h.lower())
-        out.add(f"{h.lower()}:{cfg.port}")
-    return out
+    """按配置生成 Host 头白名单（防 DNS rebinding）：只存主机名，端口在校验时忽略。
+
+    `cfg.extra_hosts` 追加额外主机名（如经 Tailscale Serve 暴露时的 tailnet 域名）。
+    """
+    hosts = {cfg.host, "127.0.0.1", "localhost", "[::1]"} | set(getattr(cfg, "extra_hosts", ()) or ())
+    return {_hostname(h) for h in hosts}
+
+
+def _hostname(value: str) -> str:
+    """从 Host 头取出主机名（忽略端口；保留 IPv6 方括号形式）。"""
+    v = (value or "").strip().lower()
+    if v.startswith("["):
+        end = v.find("]")
+        return v[: end + 1] if end != -1 else v
+    return v.rsplit(":", 1)[0] if ":" in v else v
 
 
 class SecurityMiddleware:
@@ -38,7 +46,7 @@ class SecurityMiddleware:
             await self._app(scope, receive, send)
             return
         headers = {k.decode().lower(): v.decode() for k, v in (scope.get("headers") or [])}
-        if headers.get("host", "").lower() not in self._allowed:
+        if _hostname(headers.get("host", "")) not in self._allowed:
             await self._deny(send, 403, "forbidden host")
             return
         if scope.get("method", "GET").upper() not in SAFE_METHODS:

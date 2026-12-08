@@ -54,10 +54,22 @@ def test_token_enforced_when_configured():
     assert c.get("/api/health", headers={"X-Sophrosyne-Token": "abc"}).status_code == 200
 
 
-def test_custom_port_extends_host_whitelist():
-    cfg = PanelCfg(port=9001)
-    assert "127.0.0.1:9001" in allowed_hosts(cfg)
+def test_custom_port_and_extra_hosts():
+    """白名单只比主机名（端口忽略）；`extra_hosts` 追加（如 Tailscale Serve 域名）。"""
+    cfg = PanelCfg(port=9001, extra_hosts=["laptop.tail1234.ts.net"])
+    hosts = allowed_hosts(cfg)
+    assert "127.0.0.1" in hosts and "laptop.tail1234.ts.net" in hosts
+    assert "127.0.0.1:9001" not in hosts  # 端口被忽略
     assert cfg.base_url == "http://127.0.0.1:9001"
-    assert TestClient(build_app(cfg, FakeSource()), base_url="http://127.0.0.1:9001").get(
-        "/api/health"
-    ).status_code == 200
+    assert (
+        TestClient(build_app(cfg, FakeSource()), base_url="http://laptop.tail1234.ts.net:9999")
+        .get("/api/health")
+        .status_code
+        == 200
+    )
+
+
+def test_report_post_needs_csrf_header():
+    c = TestClient(_app(), base_url="http://127.0.0.1:8767")
+    assert c.post("/api/day/2026-12-08/report").status_code == 403
+    assert c.post("/api/day/2026-12-08/report", headers={"X-Sophrosyne-CSRF": "1"}).status_code == 503

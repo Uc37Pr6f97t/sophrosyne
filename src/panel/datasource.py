@@ -34,6 +34,12 @@ class ServiceDataSource:
     def report(self, day: str) -> dict | None:
         return self._svc.get_report(day)
 
+    def events(self, ts_from: str, ts_to: str, limit: int = 500) -> list[dict]:
+        return self._svc.query_events(None, None, ts_from, ts_to, int(limit))
+
+    def put_report(self, day: str, narrative: str, origin: str = "agent") -> bool:
+        return self._svc.put_report(day, narrative, origin)
+
 
 class CachedDataSource:
     """给任意 DataSource 加进程内 TTL 缓存（只缓存 facts/report；today/day_bounds 直接透传）。"""
@@ -90,3 +96,18 @@ class CachedDataSource:
         value = self._inner.report(day)
         self._set(key, value)
         return value
+
+    def events(self, ts_from: str, ts_to: str, limit: int = 500) -> list[dict]:
+        key = ("events", ts_from, ts_to, int(limit))
+        cached = self._get(key)
+        if cached is not self._MISS:
+            return cached  # type: ignore[return-value]
+        value = self._inner.events(ts_from, ts_to, limit)
+        self._set(key, value)
+        return value
+
+    def put_report(self, day: str, narrative: str, origin: str = "agent") -> bool:
+        """写报告后**清空缓存**（报告与其 facts 都变了）。"""
+        ok = self._inner.put_report(day, narrative, origin)
+        self._store.clear()
+        return ok

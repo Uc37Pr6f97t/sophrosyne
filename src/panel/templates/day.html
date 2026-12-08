@@ -29,12 +29,32 @@
 
 <section>
   <h2>日报</h2>
-  {% if report and report.narrative %}
-    <article class="narrative">{{ report.narrative }}</article>
-    <p class="muted">来源：{{ report.origin }} · 状态：{{ report.status }} · 更新于 {{ report.updated_at }}</p>
+  {% if report_enabled %}
+  <div class="report-ctl">
+    <label class="switch">
+      <input type="checkbox" id="report-switch" data-url="/api/day/{{ day }}/report"
+             {% if report and report.narrative %}checked{% endif %}>
+      <span class="slider"></span>
+      <span class="switch-label">日报生成</span>
+    </label>
+    <button type="button" id="report-refresh" data-url="/api/day/{{ day }}/report"
+            {% if not (report and report.narrative) %}hidden{% endif %}>增量更新</button>
+    <span id="report-status" class="muted" aria-live="polite"></span>
+  </div>
+  <p class="muted">打开开关：<strong>无报告则生成首版，有报告则在上一版基础上增量更新</strong>；
+     LLM 不可用时自动回落模板基线（只陈述事实）。也可由外部智能体经 MCP <code>put_report</code> 回写。</p>
   {% else %}
-    <p class="muted">暂无日报（agent 尚未回写）。模板基线兜底尚未接线——见 <code>docs/冻结待定.md</code> S-20261208-14。</p>
+  <p class="muted">未配置日报引擎（面板以只读方式运行）。</p>
   {% endif %}
+
+  <div id="report-body">
+    {% if report and report.narrative %}
+      <article class="narrative">{{ report.narrative }}</article>
+      <p class="muted">来源：{{ report.origin }} · 状态：{{ report.status }} · 更新于 {{ report.updated_at }}</p>
+    {% else %}
+      <p class="muted">暂无日报。</p>
+    {% endif %}
+  </div>
 </section>
 
 <section class="frozen">

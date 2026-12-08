@@ -152,4 +152,53 @@
   }
 
   document.querySelectorAll("[data-chart]").forEach(render);
+
+  // ── 日报开关（面板唯一的写操作；写请求必须带 CSRF 头）──
+  function csrfHeaders() {
+    var meta = document.querySelector('meta[name="csrf-header"]');
+    var name = meta ? meta.getAttribute("content") : "X-Sophrosyne-CSRF";
+    var headers = { "Content-Type": "application/json" };
+    headers[name] = "1";
+    return headers;
+  }
+
+  function wireReport() {
+    var sw = document.getElementById("report-switch");
+    var btn = document.getElementById("report-refresh");
+    var status = document.getElementById("report-status");
+    if (!sw && !btn) { return; }
+
+    function run(url) {
+      if (status) { status.textContent = "生成中…（LLM 推理可能要十几秒）"; }
+      fetch(url, { method: "POST", headers: csrfHeaders(), body: "{}" })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          if (res.ok && res.d.ok) {
+            if (status) {
+              status.textContent = (res.d.action === "created" ? "已生成首版" : "已增量更新") +
+                "（origin=" + res.d.origin + (res.d.degraded ? "，降级：" + res.d.degraded : "") + "）";
+            }
+            setTimeout(function () { location.reload(); }, 600);
+          } else {
+            if (sw) { sw.checked = false; }
+            if (status) {
+              status.textContent = "未生成：" + (res.d.reason || res.d.error || res.d.action || "未知错误");
+            }
+          }
+        })
+        .catch(function (err) {
+          if (sw) { sw.checked = false; }
+          if (status) { status.textContent = "请求失败：" + err.message; }
+        });
+    }
+
+    if (sw) {
+      sw.addEventListener("change", function () { if (sw.checked) { run(sw.dataset.url); } });
+    }
+    if (btn) {
+      btn.addEventListener("click", function () { run(btn.dataset.url); });
+    }
+  }
+
+  wireReport();
 })();

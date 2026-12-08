@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Callable
 
 from appconfig import PanelCfg
 from starlette.applications import Starlette
@@ -18,7 +19,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 
 from .api import build_api_routes
-from .ports import DataSource, SubjectNamer
+from .ports import DataSource, ReportEngine, ReportWriter, SubjectNamer
 from .security import SecurityMiddleware, allowed_hosts
 from .views import build_view_routes
 
@@ -55,16 +56,33 @@ def build_app(
     *,
     namer: SubjectNamer | None = None,
     version: str = "0.1.0",
+    writer: ReportWriter | None = None,
+    engine: ReportEngine | None = None,
+    tz_offset_hours: int = 8,
+    md_export: Callable[[str], str | None] | None = None,
 ) -> object:
-    """组装面板 ASGI 应用（已包安全中间件）。"""
+    """组装面板 ASGI 应用（已包安全中间件）。
+
+    `writer` + `engine` 同时给齐才开放 `POST /api/day/{day}/report`（日报开关）；
+    缺省则该端点返回 503、页面不显示开关。
+    """
     templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
     templates.env.filters["duration"] = _duration
     templates.env.filters["minutes"] = _minutes
 
     app = Starlette(
         routes=[Mount("/static", app=StaticFiles(directory=str(STATIC_DIR)), name="static")]
-        + build_api_routes(cfg, source, namer, version=version)
-        + build_view_routes(cfg, source, namer, templates)
+        + build_api_routes(
+            cfg,
+            source,
+            namer,
+            version=version,
+            writer=writer,
+            engine=engine,
+            tz_offset_hours=tz_offset_hours,
+            md_export=md_export,
+        )
+        + build_view_routes(cfg, source, namer, templates, report_enabled=engine is not None)
     )
     app.add_exception_handler(HTTPException, _error_response)
     app.add_exception_handler(Exception, _error_response)

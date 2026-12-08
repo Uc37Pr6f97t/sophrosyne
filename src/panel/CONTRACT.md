@@ -9,6 +9,7 @@
 - 提供 **JSON API 稳定契约**（`/api/*`）与**可丢弃视图层**（`/partials/*`）。
 - 只读显现：不写库；配置由 `appconfig.load_panel_runtime()` 注入（**不自行读 config.json**）。
 - 提供安全中间件（Host 白名单 / CSRF 头 / 可选 token）。
+- 提供日报生成编排（`panel/report.py`）：取数 → 组装 payload（含**确定性增量 delta**）→ 引擎出稿 → 回写 reports。
 
 ## 2. 对外接口（公开 API）
 
@@ -17,6 +18,7 @@
 | `build_app(cfg, source, *, namer=None, version=...)` | 组装 ASGI 应用（**已包安全中间件**）；依赖全注入 |
 | `PanelCfg`（转出自 `appconfig`） | 面板配置模型——**配置唯一入口在 appconfig**（`load_panel_runtime()`） |
 | `DataSource` / `SubjectNamer` | 面板依赖的端口（Protocol） |
+| `ReportWriter` / `ReportEngine` / `ReportDraft` | 日报写入 / 出稿端口（LLM 与模板兜底由组合根实现） |
 | `ServiceDataSource` / `CachedDataSource` | 端口适配器 / TTL 装饰器 |
 | `SecurityMiddleware` / `allowed_hosts` / `SAFE_METHODS` | 安全中间件与 Host 白名单 |
 
@@ -29,12 +31,13 @@
 | `GET /api/heatmap?from&to` | 星期×小时矩阵（7×24）+ `max_ms` |
 | `GET /api/range?from&to&group_by&limit&named` | 区间事实 + `groups[].display_name`（`named=1` 才调 LLM 改名） |
 | `GET /api/day/{day}` | `{day, summary, facts, report}` |
+| `POST /api/day/{day}/report` | **唯一的写操作**：无报告则生成首版、有报告则增量更新；`{day, ok, action, origin, degraded, delta, md_path}`（`action` ∈ created/updated/frozen/refused/empty/error；frozen/refused → 409，未配引擎 → 503） |
 | `GET /partials/top-list?from&to&group_by` | HTML 片段（**可丢弃**，不进契约） |
 | `GET /`、`/day/{day}`、`/viz`、`/knowledge` | 页面（SSR 外壳） |
 
 ## 3. 不变量（frozen）
 
-1. **只读**：不写库、不改事实（P1）；写通道等意图线解冻后再加。
+1. **只写 `reports`**：面板唯一的写操作是 `POST /api/day/{day}/report`（经 `Service.put_report` 公开接口）；**永不写 `events`、不改事实**。意图/标注写入通道仍未开（等意图线解冻）。
 2. **取数单一口径**：只经 `DataSource` → `Service`/`Aggregator`；**面板不新写 SQL**。
 3. **不绑实现**：`panel` 不 import `llm`、不 import `summarize`（仅 `datasource.py` 这一个**适配**文件例外，且只用其公开接口）——依赖方向由端口反转（DIP）；**不自行读 config.json**（配置由 appconfig 注入）。
 4. **本地优先**：静态资源全部 vendor，页面不引用任何远程脚本。
@@ -55,6 +58,8 @@
   不是纯 attention；已提需求。
 - 面板 token 先按空处理（依赖 Host 白名单 + CSRF 头 + 只绑 127.0.0.1）；CSRF 目前只校验**存在性**，
   未做每会话令牌。
+- 日报叙事由**服务内 LLM** 生成（`origin=agent`），与外部 agent 经 MCP 回写**同表同键**；LLM 不可用时
+  回落模板基线（`origin=template`）。增量 delta 由面板按 `上一版 facts_json` vs `当前 facts` 算好，LLM 不得自算。
 - 知识页为占位（`KnowledgeSource` 抽象尚未实现）。
 - 无鉴权下的"同机其他用户可访问"风险未处理（个人机器场景可接受）。
 
