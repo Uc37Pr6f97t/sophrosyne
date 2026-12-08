@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}概览 · 日省{% endblock %}
+{% block content %}
+<h1>今日概览 <span class="muted">{{ day }}</span></h1>
+
+<section class="cards">
+  <div class="card"><div class="k">页面停留（attention）</div><div class="v">{{ summary.attention_ms|duration }}</div></div>
+  <div class="card"><div class="k">记录时长（含 page_open）</div><div class="v">{{ summary.total_ms|duration }}</div></div>
+  <div class="card"><div class="k">事件数</div><div class="v">{{ summary.event_count }}</div></div>
+  <div class="card"><div class="k">有记录时段</div><div class="v">{{ summary.active_hours }} / 24 小时</div></div>
+</section>
+
+<section>
+  <h2>近 7 天</h2>
+  <table class="tbl">
+    <thead><tr><th>日期</th><th>页面停留</th><th>记录时长</th><th>事件数</th><th>有记录时段</th></tr></thead>
+    <tbody>
+    {% for r in week %}
+      <tr>
+        <td><a href="/day/{{ r.day }}">{{ r.day }}</a></td>
+        <td>{{ r.attention_ms|duration }}</td>
+        <td>{{ r.total_ms|duration }}</td>
+        <td>{{ r.event_count }}</td>
+        <td>{{ r.active_hours }} 小时</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>今日主要站点 / 应用</h2>
+  {% include "partials/top_list.html" %}
+</section>
+
+<p class="muted">图表与区间分析见 <a href="/viz">可视化</a>；当日详情见 <a href="/day/{{ day }}">日报</a>。</p>
+{% endblock %}

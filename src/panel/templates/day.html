@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ day }} · 日省{% endblock %}
+{% block content %}
+<nav class="daynav">
+  <a href="/day/{{ prev_day }}">← {{ prev_day }}</a>
+  <strong>{{ day }}</strong>
+  <a href="/day/{{ next_day }}">{{ next_day }} →</a>
+  {% if day != today %}<a href="/day/{{ today }}">回到今天</a>{% endif %}
+</nav>
+
+<section class="cards">
+  <div class="card"><div class="k">页面停留（attention）</div><div class="v">{{ summary.attention_ms|duration }}</div></div>
+  <div class="card"><div class="k">记录时长（含 page_open）</div><div class="v">{{ summary.total_ms|duration }}</div></div>
+  <div class="card"><div class="k">事件数</div><div class="v">{{ summary.event_count }}</div></div>
+  <div class="card"><div class="k">有记录时段</div><div class="v">{{ summary.active_hours }} / 24 小时</div></div>
+</section>
+
+<section>
+  <h2>时段分布（记录时长）</h2>
+  <div class="chart" id="chart-hours" data-chart="day-hours" data-url="/api/day/{{ day }}"></div>
+</section>
+
+<section>
+  <h2>主要站点 / 应用</h2>
+  <div id="top-list">
+    {% include "partials/top_list.html" %}
+  </div>
+</section>
+
+<section>
+  <h2>日报</h2>
+  {% if report and report.narrative %}
+    <article class="narrative">{{ report.narrative }}</article>
+    <p class="muted">来源：{{ report.origin }} · 状态：{{ report.status }} · 更新于 {{ report.updated_at }}</p>
+  {% else %}
+    <p class="muted">暂无日报（agent 尚未回写）。模板基线兜底尚未接线——见 <code>docs/冻结待定.md</code> S-20261208-14。</p>
+  {% endif %}
+</section>
+
+<section class="frozen">
+  <h2>三问（暂未开放）</h2>
+  <p class="muted">意图差 / 学到什么 / 明天改什么 —— 相关方向已冻结（<code>docs/冻结待定.md</code> S-20261208-01），
+  面板的写入通道与意图·标注表等解冻后再接。当前页面只读。</p>
+</section>
+{% endblock %}

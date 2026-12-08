@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 PY = sys.executable
 
-from appconfig import load_tray_runtime  # noqa: E402
+from appconfig import load_panel_runtime, load_tray_runtime  # noqa: E402
 from core.logging import setup_logging  # noqa: E402
 from core.maintenance import purge_old_events  # noqa: E402
 
@@ -35,6 +35,12 @@ REPORTS = ROOT / rt.storage.reports_dir
 LOCK_PORT = rt.tray.lock_port  # 单实例锁：占用该本地端口
 
 PROCS: dict[str, subprocess.Popen] = {}
+# 托管的子进程（名字, 脚本）；start_all 与 _supervise 共用，避免两处各写一份
+CHILDREN: tuple[tuple[str, str], ...] = (
+    ("ingest", "src/server.py"),
+    ("mcp", "src/mcp_service.py"),
+    ("panel", "src/panel_service.py"),
+)
 _lock_sock = None
 
 
@@ -81,8 +87,8 @@ def stop_child(name: str) -> None:
 
 
 def start_all() -> None:
-    start_child("ingest", "src/server.py")
-    start_child("mcp", "src/mcp_service.py")
+    for name, script in CHILDREN:
+        start_child(name, script)
 
 
 def stop_all() -> None:
@@ -91,7 +97,7 @@ def stop_all() -> None:
 
 
 def _alive() -> bool:
-    return all(p.poll() is None for p in PROCS.values()) and len(PROCS) == 2
+    return all(p.poll() is None for p in PROCS.values()) and len(PROCS) == len(CHILDREN)
 
 
 def _status_text() -> str:
@@ -125,6 +131,20 @@ def _open_report() -> None:
         os.startfile(str(files[-1]))  # type: ignore[attr-defined]
 
 
+def _panel_url() -> str | None:
+    """面板地址（经 appconfig 读配置；读不到不影响托盘其余功能）。"""
+    try:
+        return load_panel_runtime().panel.base_url
+    except Exception:
+        return None
+
+
+def _open_panel() -> None:
+    url = _panel_url()
+    if url:
+        os.startfile(url)  # type: ignore[attr-defined]
+
+
 def _restart() -> None:
     stop_all()
     time.sleep(0.5)
@@ -143,7 +163,7 @@ def _supervise() -> None:
     """按 rt.tray.supervisor_interval_s 巡检，子进程挂了自动重启。"""
     while True:
         time.sleep(rt.tray.supervisor_interval_s)
-        for name, script in (("ingest", "src/server.py"), ("mcp", "src/mcp_service.py")):
+        for name, script in CHILDREN:
             p = PROCS.get(name)
             if p is None or p.poll() is not None:
                 start_child(name, script)
@@ -195,6 +215,7 @@ def main() -> None:
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("打开数据目录", lambda: _open_dir()),
         pystray.MenuItem("打开今日报告", lambda: _open_report()),
+        pystray.MenuItem("打开面板", lambda: _open_panel()),
         pystray.MenuItem("重启服务", lambda: _restart()),
         pystray.MenuItem(f"清理过期数据（>{_days}天）", lambda: purge_once()),
         pystray.Menu.SEPARATOR,

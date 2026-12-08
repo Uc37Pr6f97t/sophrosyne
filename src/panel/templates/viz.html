@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}可视化 · 日省{% endblock %}
+{% block content %}
+<h1>可视化</h1>
+
+<form class="range" method="get" action="/viz">
+  <label>起 <input type="date" name="from" value="{{ from }}"></label>
+  <label>止 <input type="date" name="to" value="{{ to }}"></label>
+  <button type="submit">应用</button>
+  <span class="muted">默认最近 {{ default_range_days }} 天</span>
+</form>
+
+<section>
+  <h2>近 {{ top_n }} 站点 / 应用</h2>
+  <div class="chart" id="chart-top" data-chart="top"
+       data-url="/api/range?from={{ from }}&to={{ to }}&group_by=subject&limit={{ top_n }}&named=1"></div>
+  <div class="row">
+    <label>分组
+      <select hx-get="/partials/top-list?from={{ from }}&to={{ to }}"
+              hx-target="#top-list" hx-trigger="change" name="group_by">
+        <option value="subject">站点 / 应用</option>
+        <option value="subject_type">类型</option>
+        <option value="source">来源</option>
+      </select>
+    </label>
+    <div id="top-list">{% include "partials/top_list.html" %}</div>
+  </div>
+</section>
+
+<section>
+  <h2>星期 × 小时（记录时长）</h2>
+  <div class="chart" id="chart-weekday-hour" data-chart="weekday-hour"
+       data-url="/api/heatmap?from={{ from }}&to={{ to }}"></div>
+</section>
+
+<section>
+  <h2>近 {{ calendar_days }} 天投入</h2>
+  <div class="chart" id="chart-calendar" data-chart="calendar"
+       data-url="/api/days?from={{ cal_from }}&to={{ to }}"></div>
+</section>
+
+<section>
+  <h2>趋势（每日页面停留）</h2>
+  <div class="chart" id="chart-trend" data-chart="trend"
+       data-url="/api/days?from={{ from }}&to={{ to }}"></div>
+</section>
+
+<section>
+  <h2>有记录时段 vs 无记录时段</h2>
+  <div class="chart" id="chart-coverage" data-chart="coverage"
+       data-url="/api/days?from={{ from }}&to={{ to }}"></div>
+  <p class="muted">「无记录时段」不等于未工作——浏览器之外的产出未被观测。</p>
+</section>
+{% endblock %}

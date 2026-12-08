@@ -11,6 +11,7 @@ from appconfig import (
     AppConfig,
     load_config,
     load_mcp_runtime,
+    load_panel_runtime,
     load_tray_runtime,
     load_ws_runtime,
 )
@@ -37,6 +38,54 @@ def test_per_consumer_loaders():
     assert tr.tray.lock_port == 8799 and tr.storage.retention_days == 60
     # ISP：各 runtime 不暴露无关段
     assert not hasattr(ws, "report") and not hasattr(mc, "tray") and not hasattr(tr, "mcp")
+
+
+def test_panel_runtime_loader():
+    """面板进程：panel + llm + storage + report + logging；默认不启用 LLM。"""
+    root = Path(__file__).resolve().parents[1]
+    ex = root / "config" / "config.example.json"
+    pn = load_panel_runtime(ex)
+    assert pn.panel.host == "127.0.0.1" and pn.panel.port == 8767
+    assert pn.panel.csrf_header == "X-Sophrosyne-CSRF" and pn.panel.token == ""
+    assert pn.llm.provider == "none" and pn.llm.enabled is False
+    assert pn.llm.data_policy.allow_levels == ["L1"]
+    assert pn.report.tz_offset_hours == 8 and pn.storage.db_path.endswith("sophrosyne.db")
+    # ISP：不暴露无关段
+    assert not hasattr(pn, "tray") and not hasattr(pn, "extension") and not hasattr(pn, "mcp")
+
+
+def test_panel_runtime_reads_json_sections():
+    root = Path(__file__).resolve().parents[1]
+    data = json.loads((root / "config" / "config.example.json").read_text(encoding="utf-8"))
+    data["panel"]["port"] = 9001
+    data["llm"] = {
+        "provider": "openai-compatible",
+        "base_url": "http://127.0.0.1:11434/v1",
+        "model": "qwen",
+        "data_policy": {"allow_levels": ["L0", "L1"], "max_chars": 500},
+    }
+    tmp = Path(tempfile.mkdtemp()) / "config.json"
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    pn = load_panel_runtime(tmp)
+    assert pn.panel.port == 9001 and pn.panel.base_url == "http://127.0.0.1:9001"
+    assert pn.llm.enabled is True and pn.llm.data_policy.max_chars == 500
+
+
+def test_llm_cfg_fail_fast():
+    from appconfig import LlmCfg
+    from pydantic import ValidationError
+
+    assert LlmCfg().provider == "none"
+    try:
+        LlmCfg(provider="anthropic")  # 未知 provider → 启动即报错
+        raise AssertionError("应拒绝未知 provider")
+    except ValidationError:
+        pass
+    try:
+        LlmCfg(data_policy={"allow_levels": ["L9"]})  # 未知挡位 → 报错
+        raise AssertionError("应拒绝未知挡位")
+    except ValidationError:
+        pass
 
 
 def test_json_edit_reflected():

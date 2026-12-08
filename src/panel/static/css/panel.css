@@ -1,0 +1,51 @@
+/* 日省面板样式：克制、无评分/无告警色（措辞与呈现规则见 docs/冻结待定.md S-20261208-02）。 */
+:root {
+  --fg: #1f2933;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --bg: #ffffff;
+  --accent: #0d9488;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+  line-height: 1.6;
+}
+.top {
+  display: flex; align-items: center; gap: 24px;
+  padding: 12px 24px; border-bottom: 1px solid var(--line);
+}
+.brand { font-weight: 600; }
+nav a { color: var(--muted); text-decoration: none; margin-right: 16px; }
+nav a.on, nav a:hover { color: var(--accent); }
+main { max-width: 1080px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 22px; margin: 0 0 16px; }
+h2 { font-size: 16px; margin: 28px 0 12px; }
+.muted { color: var(--muted); font-size: 13px; }
+.cards { display: flex; flex-wrap: wrap; gap: 12px; }
+.card {
+  border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; min-width: 180px;
+}
+.card .k { color: var(--muted); font-size: 12px; }
+.card .v { font-size: 20px; margin-top: 4px; }
+.tbl { border-collapse: collapse; width: 100%; font-size: 14px; }
+.tbl th, .tbl td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.tbl th { color: var(--muted); font-weight: 500; }
+.chart { width: 100%; height: 320px; }
+#chart-calendar { height: 220px; }
+.daynav { display: flex; gap: 16px; align-items: baseline; margin-bottom: 16px; }
+.daynav a { color: var(--accent); text-decoration: none; }
+.range { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+.range input, .range button, .row select {
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: inherit;
+}
+.range button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
+.row { display: flex; gap: 24px; align-items: flex-start; margin-top: 12px; }
+.row > div { flex: 1; }
+.narrative { white-space: pre-wrap; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+.frozen { border: 1px dashed var(--line); border-radius: 8px; padding: 12px 16px; }
+footer { max-width: 1080px; margin: 0 auto; padding: 16px 24px 32px; }
+code { background: #f1f5f9; padding: 1px 4px; border-radius: 4px; font-size: 12px; }

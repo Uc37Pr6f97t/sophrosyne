@@ -2,12 +2,14 @@
 
 接口隔离（ISP）：
 - 每个进程只加载/校验**自己用到的那几段**配置，避免因无关段写错而起不来：
-  · load_ws_runtime()   → server.py（接入服务）：server.ws + storage + extension
-  · load_mcp_runtime()  → mcp_service.py（MCP 取出）：server.mcp + storage + report
-  · load_tray_runtime() → main.py（托盘/守护）：tray + storage
-  · load_config()       → 完整 AppConfig（仅工具/测试用）
+  · load_ws_runtime()    → server.py（接入服务）：server.ws + storage + extension
+  · load_mcp_runtime()   → mcp_service.py（MCP 取出）：server.mcp + storage + report
+  · load_tray_runtime()  → main.py（托盘/守护）：tray + storage
+  · load_panel_runtime() → panel_service.py（前台面板）：panel + llm + storage + report
+  · load_config()        → 完整 AppConfig（仅工具/测试用）
 - 默认值统一来自 config/config.example.json（单一来源），用户 config.json 与之深合并。
 - 新增参数：example.json + 对应模型加字段；用到它的 loader 多取一处；业务逻辑不动。
+- **本文件是配置的唯一入口**：功能模块只从这里取配置模型（如 `PanelCfg`/`LlmCfg`），不得自行读 config.json。
 """
 from __future__ import annotations
 
@@ -98,6 +100,53 @@ class LoggingCfg(BaseModel):
         return v.upper() if isinstance(v, str) else v
 
 
+class PanelCfg(BaseModel):
+    """前台面板（只读，独立子进程）。安全逻辑（Host 白名单等）在 `panel/security.py`。"""
+
+    host: str = "127.0.0.1"
+    port: int = 8767
+    token: str = ""  # 先按空：安全靠 Host 白名单 + CSRF 头 + 只绑 127.0.0.1
+    csrf_header: str = "X-Sophrosyne-CSRF"
+    cache_ttl_s: float = 30.0  # 取数缓存 TTL（<=0 关闭）
+    default_range_days: int = 30
+    calendar_days: int = 90
+    top_n: int = 10
+
+    @property
+    def base_url(self) -> str:
+        return f"http://{self.host}:{self.port}"
+
+
+class DataPolicy(BaseModel):
+    """LLM 外发闸门策略：哪些采集挡位的内容允许外发、单次上限多少字符。"""
+
+    allow_levels: list[Literal["L0", "L1", "L2"]] = Field(default_factory=lambda: ["L1"])
+    max_chars: int = 3000
+
+
+class LlmCfg(BaseModel):
+    """LLM 能力层（加工层底座）。默认 `provider: none`——不启用即无 LLM。"""
+
+    provider: Literal["none", "openai-compatible"] = "none"
+    base_url: str = ""
+    model: str = ""
+    api_key_env: str = "SOPHROSYNE_LLM_KEY"  # 只存**环境变量名**，绝不存密钥本身
+    timeout_s: float = 30.0
+    max_tokens: int = 1024
+    temperature: float = 0.0
+    daily_token_budget: int = 200_000
+    cache: bool = True
+    data_policy: DataPolicy = Field(default_factory=DataPolicy)
+
+    @property
+    def enabled(self) -> bool:
+        return self.provider != "none" and bool(self.base_url) and bool(self.model)
+
+    def api_key(self) -> str:
+        """按 `api_key_env` 从环境读密钥；未设置返回空串（本地 Ollama 可无密钥）。"""
+        return os.environ.get(self.api_key_env, "")
+
+
 class AppConfig(BaseModel):
     server: ServerCfg = Field(default_factory=ServerCfg)
     storage: StorageCfg = Field(default_factory=StorageCfg)
@@ -105,6 +154,8 @@ class AppConfig(BaseModel):
     tray: TrayCfg = Field(default_factory=TrayCfg)
     extension: ExtensionCfg = Field(default_factory=ExtensionCfg)
     logging: LoggingCfg = Field(default_factory=LoggingCfg)
+    panel: PanelCfg = Field(default_factory=PanelCfg)
+    llm: LlmCfg = Field(default_factory=LlmCfg)
 
 
 # ── 进程各自的窄配置（ISP：只拿自己那段）──
@@ -128,6 +179,15 @@ class McpRuntime:
 class TrayRuntime:
     tray: TrayCfg
     storage: StorageCfg
+    logging: LoggingCfg
+
+
+@dataclass
+class PanelRuntime:
+    panel: PanelCfg
+    llm: LlmCfg
+    storage: StorageCfg
+    report: ReportCfg
     logging: LoggingCfg
 
 
@@ -189,6 +249,18 @@ def load_tray_runtime(path=None) -> TrayRuntime:
     return TrayRuntime(
         tray=TrayCfg(**d.get("tray", {})),
         storage=StorageCfg(**d.get("storage", {})),
+        logging=LoggingCfg(**d.get("logging", {})),
+    )
+
+
+def load_panel_runtime(path=None) -> PanelRuntime:
+    """panel_service.py（前台面板）：只校验 panel + llm + storage + report + logging。"""
+    d = _merged_dict(path)
+    return PanelRuntime(
+        panel=PanelCfg(**d.get("panel", {})),
+        llm=LlmCfg(**d.get("llm", {})),
+        storage=StorageCfg(**d.get("storage", {})),
+        report=ReportCfg(**d.get("report", {})),
         logging=LoggingCfg(**d.get("logging", {})),
     )
 

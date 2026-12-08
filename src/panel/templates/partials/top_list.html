@@ -1,0 +1,25 @@
+{% if groups %}
+<table class="tbl">
+  <thead><tr><th>名称</th><th>页面停留</th><th>记录时长</th><th>次数</th></tr></thead>
+  <tbody>
+  {% for g in groups %}
+    <tr>
+      <td>
+        {{ g.display_name|default(g.key) }}
+        {% if g.display_name is defined and g.display_name and g.display_name != g.key %}
+          <span class="muted">{{ g.key }}</span>
+        {% endif %}
+      </td>
+      <td>{{ g.attention_ms|duration }}</td>
+      <td>{{ g.total_ms|duration }}</td>
+      <td>{{ g.count }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if from is defined and to is defined %}
+  <p class="muted">区间 {{ from }} ~ {{ to }}{% if named %} · 显示名经 LLM 改写（失败则回落原名）{% endif %}</p>
+{% endif %}
+{% else %}
+<p class="muted">该区间暂无记录。</p>
+{% endif %}
