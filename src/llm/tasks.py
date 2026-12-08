@@ -41,6 +41,7 @@ class TaskSpec:
     level: str = "L1"  # 送闸门的采集挡位
     max_tokens: int | None = None
     temperature: float | None = None
+    max_chars: int | None = None  # 任务级外发字符上限（缺省用策略的 data_policy.max_chars）
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,18 @@ def cache_key(spec: TaskSpec, model: str, payload_json: str) -> str:
     return _sha256(f"{spec.name}|{spec.version}|{model}|{payload_json}")
 
 
+def _schema_hint(model: type[BaseModel]) -> str:
+    """把输出模型的 JSON Schema 注入 system prompt。
+
+    试验结论：只靠任务 prompt 描述形状，模型常把字段放错层（如把 subject_name 放到顶层），
+    schema 校验才会报错——既慢又白费一次修复重试。故统一由执行器给出权威形状。
+    """
+    return (
+        "\n\n输出必须是符合以下 JSON Schema 的 JSON 对象，不要输出任何多余字段或解释：\n"
+        + json.dumps(model.model_json_schema(), ensure_ascii=False)
+    )
+
+
 def _parse(text: str, model: type[BaseModel]) -> tuple[BaseModel | None, str]:
     raw = text.strip()
     if raw.startswith("```"):  # 容忍模型包代码围栏
@@ -121,7 +134,9 @@ def run_task(
         return TaskResult(False, degraded=f"bad-input: {e.errors()[0].get('msg', 'invalid')}")
 
     payload_json = model_in.model_dump_json()
-    decision = gate.check(spec.level, spec.user_template.format(payload_json=payload_json))
+    decision = gate.check(
+        spec.level, spec.user_template.format(payload_json=payload_json), spec.max_chars
+    )
     if not decision.allowed:
         return TaskResult(False, degraded=f"gate:{decision.reason}")
 
@@ -141,7 +156,7 @@ def run_task(
     if client is None:
         return TaskResult(False, degraded="llm-disabled")
 
-    messages = [Message("system", spec.system), Message("user", decision.text)]
+    messages = [Message("system", spec.system + _schema_hint(spec.output_model)), Message("user", decision.text)]
     tokens = 0
     out: BaseModel | None = None
     err = ""
@@ -154,6 +169,9 @@ def run_task(
                 temperature=spec.temperature,
             )
             tokens += comp.total_tokens
+            if comp.finish_reason == "length":
+                # 推理模型把预算吃在 reasoning 上、content 为空；再修一次也没用，直接降级
+                return TaskResult(False, degraded=f"truncated:max_tokens={spec.max_tokens or 'cfg'}")
             out, err = _parse(comp.text, spec.output_model)
             if out is not None:
                 break

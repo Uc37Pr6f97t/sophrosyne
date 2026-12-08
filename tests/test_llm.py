@@ -180,6 +180,26 @@ def test_run_task_gate_denied():
     assert client.calls == []  # 闸门拒绝 → 不外发
 
 
+def test_run_task_injects_output_schema_into_system():
+    client = FakeClient([OK_JSON])
+    run_task(NAME_CLUSTER, PAYLOAD, client=client, gate=_gate())
+    system = client.calls[0][0]
+    assert system.role == "system"
+    assert "JSON Schema" in system.content and '"names"' in system.content
+
+
+def test_run_task_truncated_degrades_without_repair():
+    class TruncatingClient(FakeClient):
+        def complete(self, messages, *, json_mode=False, max_tokens=None, temperature=None):
+            self.calls.append(list(messages))
+            return Completion(text="", model="fake-model", total_tokens=5, finish_reason="length")
+
+    client = TruncatingClient([])
+    res = run_task(NAME_CLUSTER, PAYLOAD, client=client, gate=_gate())
+    assert res.ok is False and res.degraded.startswith("truncated:max_tokens=")
+    assert len(client.calls) == 1  # 截断不浪费修复重试
+
+
 def test_run_task_unavailable_degrades():
     client = FakeClient([LlmUnavailable("network: boom", retryable=True)])
     res = run_task(NAME_CLUSTER, PAYLOAD, client=client, gate=_gate())
@@ -227,3 +247,21 @@ def test_gate_truncation_applies_to_prompt():
     assert user_msg.role == "user"
     assert client.calls[0][0].role == "system"
     assert timedelta(seconds=0).total_seconds() == 0  # 保持 import 使用
+
+
+def test_task_max_chars_overrides_policy():
+    """任务级 `max_chars` 覆盖策略级（日报输入远大于标签任务）。"""
+    from dataclasses import replace
+
+    client = FakeClient([OK_JSON])
+    gate = _gate(max_chars=10)  # 策略很严
+    run_task(replace(NAME_CLUSTER, max_chars=500), PAYLOAD, client=client, gate=gate)
+    assert len(client.calls[0][-1].content) > 10
+
+
+def test_daily_report_task_registered():
+    reg = default_registry()
+    assert "daily_report" in reg.names()
+    spec = reg.get("daily_report")
+    assert spec.output_model.__name__ == "DailyReportOutput"
+    assert spec.level == "L1" and spec.max_chars == 20000

@@ -15,12 +15,12 @@
 | 接口 | 说明 |
 |---|---|
 | `LlmCfg` / `DataPolicy`（归 `appconfig`） | 配置模型（纯 schema；密钥只存环境变量名） |
-| `LlmClient` / `Message` / `Completion` / `LlmUnavailable` | provider 无关端口与类型 |
+| `LlmClient` / `Message` / `Completion` / `LlmUnavailable` | provider 无关端口与类型（`Completion.finish_reason` 用于截断判定） |
 | `OpenAICompatClient` | 唯一 provider 实现；`transport` 可注入（测试/将来换 httpx） |
 | `Cache` / `InMemoryCache` / `NullCache` | 缓存端口与实现 |
 | `Gate` / `GateDecision` / `Budget` | 闸门与预算 |
 | `TaskSpec` / `TaskRegistry` / `TaskResult` / `Provenance` / `run_task` | 任务注册与执行 |
-| `NAME_CLUSTER` / `default_registry()` | 内置任务：把标识改写成中文短标签（首个任务，只改文案） |
+| `NAME_CLUSTER` / `DAILY_REPORT` / `default_registry()` | 内置任务：标签改写（只改文案）/ 日报叙事（面板日报开关用） |
 
 **内部（勿依赖）**：`llm.types.as_dict`、`llm.client.urllib_transport` 之外的模块级私有成员、`llm.tasks._parse/_sha256`。
 
@@ -28,10 +28,15 @@
 
 1. **不改事实**：本层只读输入、只返回派生结果；**永不写 `events` 表**。
 2. **降级不阻塞**：`run_task` 永不抛异常；失败一律 `TaskResult(ok=False, degraded=原因)`。
-3. **密钥不落盘、不进日志**：只从 `api_key_env` 指向的环境变量读。
+3. **密钥不落盘、不进日志**：只从 `api_key_env` 指向的环境变量读（未设则不带 `Authorization` 头）。
 4. **外发必经闸门**：任何 prompt 文本都要过 `Gate.check(level, text)`；挡位不在白名单或预算耗尽 → 拒绝。
 5. **派生可重算**：产出必带 `Provenance(task, version, model, input_hash, cached, created_at)`。
 6. **加 provider / 加任务不动消费方**（OCP）：新增实现类 / 新增 `TaskSpec` 注册即可。
+7. **形状由执行器给出**：`run_task` 自动把输出模型的 JSON Schema 注入 system prompt——
+   只靠任务 prompt 描述形状时，模型常把字段放错层（实测：把 `subject_name` 放顶层），白白浪费一次修复重试。
+8. **截断即降级**：`finish_reason == "length"`（推理模型把 `max_tokens` 吃在 reasoning 上、`content` 为空）
+   直接降级为 `truncated:max_tokens=…`，**不再浪费修复重试**；调大 `max_tokens` 即可。
+9. **任务级限长**：`TaskSpec.max_chars` 覆盖策略级 `data_policy.max_chars`（日报输入远大于标签任务）。
 
 ## 4. 依赖
 

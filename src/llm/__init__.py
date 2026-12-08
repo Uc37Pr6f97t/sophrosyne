@@ -16,7 +16,16 @@
 **不变量**：不写 `events`；不改事实；密钥只从环境变量读且不进日志；
 任何失败都降级（`ok=False` + `degraded` 原因），不阻塞调用方。
 """
-from .builtin_tasks import NAME_CLUSTER, NameClusterInput, NameClusterOutput, default_registry
+from .builtin_tasks import (
+    DAILY_REPORT,
+    NAME_CLUSTER,
+    DailyReportInput,
+    DailyReportOutput,
+    NameClusterInput,
+    NameClusterOutput,
+    ReportEvent,
+    default_registry,
+)
 from .cache import Cache, InMemoryCache, NullCache
 from .client import OpenAICompatClient, Transport, urllib_transport
 from .gate import Budget, Gate, GateDecision
@@ -24,10 +33,13 @@ from .tasks import Provenance, TaskRegistry, TaskResult, TaskSpec, cache_key, ru
 from .types import Completion, LlmClient, LlmUnavailable, Message
 
 __all__ = [
+    "DAILY_REPORT",
     "NAME_CLUSTER",
     "Budget",
     "Cache",
     "Completion",
+    "DailyReportInput",
+    "DailyReportOutput",
     "Gate",
     "GateDecision",
     "InMemoryCache",
@@ -39,6 +51,7 @@ __all__ = [
     "NullCache",
     "OpenAICompatClient",
     "Provenance",
+    "ReportEvent",
     "TaskRegistry",
     "TaskResult",
     "TaskSpec",

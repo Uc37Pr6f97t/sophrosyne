@@ -32,6 +32,7 @@ class Completion:
     text: str
     model: str
     total_tokens: int = 0
+    finish_reason: str = ""  # "stop" | "length" | ...（length = 被 max_tokens 截断，推理模型常见）
     raw: dict = field(default_factory=dict)
 
 

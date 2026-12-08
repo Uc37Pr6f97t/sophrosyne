@@ -55,10 +55,11 @@ class Gate:
     def budget(self) -> Budget:
         return self._budget
 
-    def check(self, level: str, text: str) -> GateDecision:
+    def check(self, level: str, text: str, limit: int | None = None) -> GateDecision:
+        """`limit` 为任务级字符上限（`TaskSpec.max_chars`）；缺省用策略的 `max_chars`。"""
         if level not in self._policy.allow_levels:
             return GateDecision(False, f"level-not-allowed:{level}")
         if self._budget.exhausted():
             return GateDecision(False, "budget-exhausted")
-        limit = max(0, int(self._policy.max_chars))
-        return GateDecision(True, "ok", text[:limit])
+        cap = self._policy.max_chars if limit is None else int(limit)
+        return GateDecision(True, "ok", text[: max(0, cap)])

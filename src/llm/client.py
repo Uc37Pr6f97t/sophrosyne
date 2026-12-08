@@ -80,7 +80,8 @@ class OpenAICompatClient:
             body["response_format"] = {"type": "json_object"}
         data = self._post("/chat/completions", body)
         try:
-            text = data["choices"][0]["message"]["content"] or ""
+            choice = data["choices"][0]
+            text = choice["message"]["content"] or ""
         except (KeyError, IndexError, TypeError) as e:
             raise LlmUnavailable("unexpected chat response shape") from e
         usage = data.get("usage") or {}
@@ -88,6 +89,7 @@ class OpenAICompatClient:
             text=text,
             model=data.get("model") or self._cfg.model,
             total_tokens=int(usage.get("total_tokens") or 0),
+            finish_reason=str(choice.get("finish_reason") or ""),
             raw=data,
         )
 
