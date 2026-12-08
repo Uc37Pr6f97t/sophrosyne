@@ -57,6 +57,11 @@ def test_top_and_hour():
     assert f.groups[1]["key"] == "github.com"
     assert f.by_hour_ms[14] == 900_000   # 06:00/06:30 UTC = 14 时
     assert f.by_hour_ms[16] == 1_200_000  # 08:00 UTC = 16 时
+    # S-17：attention 口径单独分桶（wallclock 不计入）
+    assert f.by_hour_attention_ms[14] == 900_000
+    assert f.by_hour_attention_ms[16] == 1_200_000
+    assert f.by_hour_ms[15] == 45_000        # wallclock 计入"全部"
+    assert f.by_hour_attention_ms[15] == 0   # 但不计入 attention
 
 
 def test_group_by_source():

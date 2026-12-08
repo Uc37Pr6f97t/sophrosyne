@@ -30,7 +30,8 @@ class Facts:
     event_count: int = 0
     # [{key, total_ms, attention_ms, count}]
     groups: list = field(default_factory=list)
-    by_hour_ms: list = field(default_factory=lambda: [0] * 24)
+    by_hour_ms: list = field(default_factory=lambda: [0] * 24)           # 全部事件时长（含非 attention）
+    by_hour_attention_ms: list = field(default_factory=lambda: [0] * 24)  # 仅 attention（纯前台停留口径）
 
     def to_dict(self) -> dict:
         return {
@@ -42,6 +43,7 @@ class Facts:
             "event_count": self.event_count,
             "groups": self.groups,
             "by_hour_ms": self.by_hour_ms,
+            "by_hour_attention_ms": self.by_hour_attention_ms,
         }
 
 
@@ -104,6 +106,8 @@ def aggregate_range(
         g["count"] += 1
         hh = datetime.fromisoformat(ts).astimezone(tz).hour
         facts.by_hour_ms[hh] += dur
+        if is_att:
+            facts.by_hour_attention_ms[hh] += dur
 
     groups = sorted(agg.values(), key=lambda g: (-g["attention_ms"], -g["total_ms"]))
     facts.groups = groups[:limit]

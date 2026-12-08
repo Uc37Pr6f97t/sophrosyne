@@ -53,7 +53,8 @@ CREATE INDEX idx_events_subject ON events(subject_type, subject_name);
 - **接口**：`aggregate_range(db_path, ts_from, ts_to, group_by="subject", off_h=8, limit=50) -> Facts`；`group_by ∈ {subject, subject_type, source, hour}`
 - **注入**：`Aggregator(report_cfg)` 持有 `tz_offset_hours` / `aggregate_top_n`，方法 `day_bounds(day)` / `range(db, from, to, group_by)`（组合根创建后下传，无全局）
 - **不变量**：只读 events；纯函数、每次全量重算、无累积误差；attention 口径按 `duration_kind` 过滤；时区按配置（默认 +08:00）切日
-- **已知限制**：`by_hour_ms` 暂为全部事件时长、未按 `duration_kind` 拆分（S-20261208-17）；日×小时矩阵 `matrix()` 未实现（S-20261208-10）
+- **分桶口径**：`by_hour_ms` = 全部事件时长；`by_hour_attention_ms` = 仅 attention（纯前台停留，S-20261208-17 已提供；面板切换由 panel 属主处理）
+- **已知限制**：日×小时矩阵 `matrix()` 未实现（S-20261208-10）
 
 ### 2.2 template_report（无 LLM 基线）
 - **接口**：`render_template(day, facts: Facts, tags: dict|None = None, top_n: int = 10) -> str`
@@ -70,7 +71,7 @@ CREATE INDEX idx_events_subject ON events(subject_type, subject_name);
 
 ### 2.4 service（MCP 数据接口）
 - **接口**：`query_events(...)` / `aggregate_facts(ts_from, ts_to, group_by)` / `get_report(day)` / `put_report(day, narrative, origin="agent")` / `list_days()`
-- **已知缺陷**：`list_days()` 用 UTC `substr(ts,1,10)` 切日，与 `day_bounds_utc`(+08:00) 不一致（S-20261208-18）
+- `list_days()` 按配置时区（默认 +08:00）切日，与 `day_bounds` 口径一致（S-20261208-18 已修）
 
 ### 2.5 mcp_server（取出接口）
 - **工具**：`query_events` / `aggregate` / `get_report` / `list_days` / `put_report`
