@@ -71,11 +71,12 @@ class Service:
         return report.upsert(self.db, day, narrative, json.dumps(facts, ensure_ascii=False), origin)
 
     def list_days(self) -> list[str]:
-        """按配置时区（默认 +8）切日，与 day_bounds 口径一致。"""
+        """按配置时区 + 每日起点切日，与 day_bounds 口径一致。"""
         con = sqlite3.connect(self.db)
         con.execute("PRAGMA busy_timeout=5000")
         try:
-            modifier = f"{int(self.agg.tz):+d} hours"  # 如 '+8 hours'
+            delta = int(self.agg.tz) - int(getattr(self.agg, "day_start_hour", 0))
+            modifier = f"{delta:+d} hours"  # 本地时间再减每日起点后取日期
             rows = con.execute(
                 "SELECT DISTINCT substr(datetime(ts, ?), 1, 10) AS d "
                 "FROM events ORDER BY d",

@@ -31,6 +31,20 @@ def test_list_days_uses_local_tz():
     # 若按 UTC 切日，只会得到 ["2026-12-07"]——这正是 S-18 要修的不一致
 
 
+def test_day_start_hour_shifts_day():
+    db = tempfile.mktemp(suffix=".db")
+    EventWriter(db).flush([
+        _ev("a", "2026-12-08T18:00:00+00:00"),  # 北京 12-09 02:00
+        _ev("b", "2026-12-09T01:00:00+00:00"),  # 北京 12-09 09:00
+    ])
+    # 起点 8 点：A(02:00) 归前一天 12-08；B(09:00) 归 12-09
+    svc8 = Service(db, ReportCfg(tz_offset_hours=8, day_start_hour=8))
+    assert svc8.list_days() == ["2026-12-08", "2026-12-09"], svc8.list_days()
+    # 起点 0 点（自然日）：两条都在 12-09
+    svc0 = Service(db, ReportCfg(tz_offset_hours=8, day_start_hour=0))
+    assert svc0.list_days() == ["2026-12-09"], svc0.list_days()
+
+
 if __name__ == "__main__":
     import traceback
 

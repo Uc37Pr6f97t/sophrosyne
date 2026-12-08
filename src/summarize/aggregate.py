@@ -47,14 +47,16 @@ class Facts:
         }
 
 
-def day_bounds_utc(day: str, off_h: int = 8) -> tuple[str, str]:
+def day_bounds_utc(day: str, off_h: int = 8, start_h: int = 0) -> tuple[str, str]:
+    """'第 day 天' 的 UTC 区间 = 本地 [day start_h:00, 次日 start_h:00)。
+    start_h=0 为自然日；start_h=8 使当地 08:00→次日 08:00 为一天（夜班凌晨归前一天）。"""
     from datetime import date, time
 
     d = date.fromisoformat(day)
     tz = timezone(timedelta(hours=off_h))
-    start = datetime.combine(d, time.min, tzinfo=tz).astimezone(timezone.utc)
-    end = (datetime.combine(d, time.min, tzinfo=tz) + timedelta(days=1)).astimezone(timezone.utc)
-    return start.isoformat(), end.isoformat()
+    start_local = datetime.combine(d, time(hour=start_h), tzinfo=tz)
+    end_local = start_local + timedelta(days=1)
+    return start_local.astimezone(timezone.utc).isoformat(), end_local.astimezone(timezone.utc).isoformat()
 
 
 def aggregate_range(
@@ -119,10 +121,11 @@ class Aggregator:
 
     def __init__(self, report_cfg) -> None:
         self.tz = report_cfg.tz_offset_hours
+        self.day_start_hour = getattr(report_cfg, "day_start_hour", 0)
         self.top_n = report_cfg.aggregate_top_n
 
     def day_bounds(self, day: str) -> tuple[str, str]:
-        return day_bounds_utc(day, self.tz)
+        return day_bounds_utc(day, self.tz, self.day_start_hour)
 
     def range(self, db_path: str, ts_from: str, ts_to: str, group_by: str = "subject") -> "Facts":
         return aggregate_range(db_path, ts_from, ts_to, group_by, off_h=self.tz, limit=self.top_n)

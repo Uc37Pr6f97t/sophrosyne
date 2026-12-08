@@ -55,6 +55,8 @@ class StorageCfg(BaseModel):
 
 class ReportCfg(BaseModel):
     tz_offset_hours: int = 8
+    # 每日起点（0–23，默认 0=自然日）。设 8 则"某天"= 当地 08:00→次日 08:00，夜班凌晨归前一天。
+    day_start_hour: int = Field(0, ge=0, le=23)
     aggregate_top_n: int = 50
     template_top_n: int = 10
 

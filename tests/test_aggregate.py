@@ -64,6 +64,15 @@ def test_top_and_hour():
     assert f.by_hour_attention_ms[15] == 0   # 但不计入 attention
 
 
+def test_day_bounds_start_hour():
+    # 默认 0 点：12-08 自然日 = UTC [12-07T16:00, 12-08T16:00)
+    a = day_bounds_utc("2026-12-08", 8, 0)
+    assert a == ("2026-12-07T16:00:00+00:00", "2026-12-08T16:00:00+00:00"), a
+    # 起点 8 点：当地 12-08 08:00 = UTC 12-08T00:00 → 次日 08:00 = UTC 12-09T00:00
+    b = day_bounds_utc("2026-12-08", 8, 8)
+    assert b == ("2026-12-08T00:00:00+00:00", "2026-12-09T00:00:00+00:00"), b
+
+
 def test_group_by_source():
     db = tempfile.mktemp(suffix=".db"); _seed(db)
     f = aggregate_range(db, *day_bounds_utc("2026-12-07"), group_by="source")
