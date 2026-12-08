@@ -49,7 +49,7 @@
 | status     | TEXT | 否 | `working` / `frozen` | active |
 | narrative  | TEXT | 是 | 日报正文(markdown)    | active |
 | facts_json | TEXT | 是 | 当日聚合事实 JSON     | active |
-| origin     | TEXT | 是 | `template` / `agent` | active |
+| origin     | TEXT | 是 | `template`（无LLM基线）/ `agent`（LLM叙事，含服务内面板LLM或外部agent回写） | active |
 | created_at | TEXT | 否 | 创建时间              | active |
 | updated_at | TEXT | 否 | 更新时间              | active |
 | frozen_at  | TEXT | 是 | 冻结时间；非空=只读    | active |
