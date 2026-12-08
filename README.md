@@ -65,7 +65,7 @@ sophrosyne/
 1. **依赖**：`python -m pip install -r requirements.txt`（测试另需 `requirements-dev.txt`）
 2. **装扩展**：浏览器打开 `chrome://extensions`（Edge: `edge://extensions`）→ 开发者模式 → 加载已解压 → 选 `extension/`。
    注：Chrome/Edge 137+ 禁用命令行 `--load-extension`，只能手动加载（或用 `tools/load_ext_unpacked.py` + CDP 编程加载）。
-3. **启动**：双击 `启动托盘.vbs`（Windows 托盘，无黑窗；已配开机自启）——`main.py` 托管
+3. **启动**：双击**桌面**上的 `启动托盘.vbs`（Windows 托盘，无黑窗；已配开机自启；该文件**不入库**）——`main.py` 托管
    「接入 `server.py` + MCP `mcp_service.py` + 面板 `panel_service.py`」三子进程。
 4. **用**：
    - 点扩展图标 → 开关 / 挡位 / 黑名单；连接配置在弹窗里填（`python tools/show_config.py` 打印当前值）。

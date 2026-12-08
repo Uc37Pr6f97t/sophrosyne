@@ -62,7 +62,7 @@
 # 单独启动 MCP 服务（localhost:8766）
 python src/mcp_service.py
 # 或由托盘统一托管（推荐；托盘同时管接入服务与 MCP 服务）
-双击 启动托盘.vbs
+双击 桌面上的 启动托盘.vbs
 ```
 启动日志：`MCP server: http://127.0.0.1:8766/mcp （token on）`。
 
