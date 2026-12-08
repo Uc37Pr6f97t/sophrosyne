@@ -18,11 +18,12 @@
 
   var builders = {
     "day-hours": function (d) {
-      var data = (d.facts.by_hour_ms || []).map(minutes);
+      var f = d.facts || {};
+      var data = (f.by_hour_attention_ms || f.by_hour_ms || []).map(minutes);
       return Object.assign({}, BASE, {
         tooltip: {
           trigger: "axis",
-          formatter: function (p) { return p[0].name + " 点<br/>记录时长 " + p[0].value + " 分钟"; }
+          formatter: function (p) { return p[0].name + " 点<br/>页面停留 " + p[0].value + " 分钟"; }
         },
         xAxis: { type: "category", data: data.map(function (_, i) { return i + " 点"; }) },
         yAxis: { type: "value", name: "分钟" },
@@ -54,7 +55,8 @@
         tooltip: {
           position: "top",
           formatter: function (p) {
-            return d.weekdays[p.value[1]] + " " + p.value[0] + " 点<br/>记录时长 " + p.value[2] + " 分钟";
+            return d.weekdays[p.value[1]] + " " + p.value[0] + " 点<br/>" +
+              (d.metric === "total" ? "记录时长 " : "页面停留 ") + p.value[2] + " 分钟";
           }
         },
         grid: { left: 56, right: 24, top: 24, bottom: 64 },

@@ -16,17 +16,32 @@ from .ports import DataSource
 
 
 class ServiceDataSource:
-    """面板只读取数：全部经 `Service` 的公开方法，**不新写 SQL**。"""
+    """面板只读取数：全部经 `Service` 的公开方法，**不新写 SQL**。
 
-    def __init__(self, service: Service, tz_offset_hours: int) -> None:
+    时区与每日起点（`day_start_hour`）缺省从 `service.agg` 读，**跟随 summarize 配置**，
+    避免面板与聚合层两处口径。
+    """
+
+    def __init__(
+        self,
+        service: Service,
+        tz_offset_hours: int | None = None,
+        day_start_hour: int | None = None,
+    ) -> None:
+        agg = getattr(service, "agg", None)
         self._svc = service
-        self._tz = int(tz_offset_hours)
+        self._tz = int(tz_offset_hours if tz_offset_hours is not None else getattr(agg, "tz", 8))
+        self._start = int(
+            day_start_hour if day_start_hour is not None else getattr(agg, "day_start_hour", 0)
+        )
 
     def today(self) -> str:
-        return datetime.now(timezone(timedelta(hours=self._tz))).date().isoformat()
+        """按报表时区与每日起点返回“今天”（起点之前算前一天）。"""
+        now = datetime.now(timezone(timedelta(hours=self._tz))) - timedelta(hours=self._start)
+        return now.date().isoformat()
 
     def day_bounds(self, day: str) -> tuple[str, str]:
-        return day_bounds_utc(day, self._tz)
+        return day_bounds_utc(day, self._tz, self._start)
 
     def facts(self, ts_from: str, ts_to: str, group_by: str = "subject") -> dict:
         return self._svc.aggregate_facts(ts_from, ts_to, group_by)

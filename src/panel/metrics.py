@@ -2,8 +2,9 @@
 
 口径说明（与 `summarize.aggregate` 一致，不另立口径）：
 - `total_ms` = 全部事件时长；`attention_ms` = 仅 `duration_kind == "attention"`；
-- `by_hour_ms` 来自 `Facts`，是**全部事件**的按小时时长（aggregate 未按 duration_kind 拆分，
-  已提需求；面板如实标注为"记录时长"）。
+- `by_hour` / `by_hour_attention` 来自 `Facts` 的 `by_hour_ms` / `by_hour_attention_ms`
+  （S-17 已由 summarize 侧提供 attention 分桶）；热力图与时段图默认用 **attention**（页面停留），
+  「有记录时段」仍按全部事件计（无记录 ≠ 未工作）。
 """
 from __future__ import annotations
 
@@ -23,8 +24,12 @@ def iter_days(day_from: str, day_to: str) -> list[str]:
 
 
 def day_row(day: str, facts: dict) -> dict:
-    by_hour = list(facts.get("by_hour_ms") or [0] * 24)
-    by_hour = (by_hour + [0] * 24)[:24]
+    def _hours(key: str) -> list:
+        raw = list(facts.get(key) or [0] * 24)
+        return (raw + [0] * 24)[:24]
+
+    by_hour = _hours("by_hour_ms")
+    by_hour_attention = _hours("by_hour_attention_ms")
     active = sum(1 for v in by_hour if v > 0)
     return {
         "day": day,
@@ -33,6 +38,7 @@ def day_row(day: str, facts: dict) -> dict:
         "attention_ms": int(facts.get("attention_ms") or 0),
         "event_count": int(facts.get("event_count") or 0),
         "by_hour": by_hour,
+        "by_hour_attention": by_hour_attention,
         "active_hours": active,
         "blank_hours": 24 - active,
     }
@@ -47,12 +53,15 @@ def build_days(source: DataSource, day_from: str, day_to: str) -> list[dict]:
     return rows
 
 
-def build_weekday_hour(day_rows: list[dict]) -> dict:
-    """星期 × 小时矩阵（7 行 × 24 列，行为 WEEKDAYS 顺序）。"""
+def build_weekday_hour(day_rows: list[dict], key: str = "by_hour_attention") -> dict:
+    """星期 × 小时矩阵（7 行 × 24 列，行为 WEEKDAYS 顺序）。
+
+    默认用 **attention 桶**（页面停留口径）；`key="by_hour"` 则为全部事件（记录时长）。
+    """
     matrix = [[0] * 24 for _ in range(7)]
     for row in day_rows:
         w = int(row["weekday"])
-        for hour, ms in enumerate(row["by_hour"]):
+        for hour, ms in enumerate(row.get(key) or row["by_hour"]):
             matrix[w][hour] += int(ms)
     max_ms = max((v for line in matrix for v in line), default=0)
     return {
@@ -60,6 +69,7 @@ def build_weekday_hour(day_rows: list[dict]) -> dict:
         "weekdays": list(WEEKDAYS),
         "matrix": matrix,
         "max_ms": max_ms,
+        "metric": "attention" if key == "by_hour_attention" else "total",
     }
 
 

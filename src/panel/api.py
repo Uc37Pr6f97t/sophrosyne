@@ -72,7 +72,11 @@ def build_api_routes(
             rows = build_days(source, f, t)
         except ValueError as e:
             return _bad(str(e))
-        return JSONResponse({"from": f, "to": t, **build_weekday_hour(rows)})
+        metric = request.query_params.get("metric", "attention")
+        if metric not in ("attention", "total"):
+            return _bad("metric 必须是 attention 或 total")
+        key = "by_hour_attention" if metric == "attention" else "by_hour"
+        return JSONResponse({"from": f, "to": t, **build_weekday_hour(rows, key)})
 
     def range_(request) -> JSONResponse:
         group_by = request.query_params.get("group_by", "subject")

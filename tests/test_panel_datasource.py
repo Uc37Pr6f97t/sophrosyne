@@ -115,6 +115,36 @@ def test_cached_data_source_disabled_when_ttl_zero():
     assert calls["n"] == 2
 
 
+def test_service_data_source_day_start_hour():
+    """每日起点（S-20261209-01）：起点前算前一天；面板切日与 summarize 一致。"""
+    with tempfile.TemporaryDirectory() as d:
+        db = str(Path(d) / "t.db")
+        _seed(db)
+        src = ServiceDataSource(Service(db, ReportCfg()), 8, 8)  # 起点 8 点
+
+        assert src.day_bounds("2026-12-08") == (
+            "2026-12-08T00:00:00+00:00",  # 本地 12-08 08:00
+            "2026-12-09T00:00:00+00:00",  # 本地 12-09 08:00
+        )
+        # 12-08（本地 08:00→次日 08:00）只含两条 14:00/14:30 的事件；本地 07:00 那条归 12-07
+        assert src.facts(*src.day_bounds("2026-12-08"), "subject")["event_count"] == 2
+        assert src.facts(*src.day_bounds("2026-12-07"), "subject")["event_count"] == 1
+        from datetime import datetime, timedelta, timezone
+
+        expect = (datetime.now(timezone(timedelta(hours=8))) - timedelta(hours=8)).date().isoformat()
+        assert src.today() == expect
+
+
+def test_service_data_source_defaults_follow_aggregator():
+    """不显式传参时从 `service.agg` 读时区与起点（跟随 summarize 配置）。"""
+    with tempfile.TemporaryDirectory() as d:
+        db = str(Path(d) / "t.db")
+        _seed(db)
+        cfg = ReportCfg(day_start_hour=8)
+        src = ServiceDataSource(Service(db, cfg))
+        assert src.day_bounds("2026-12-08")[0] == "2026-12-08T00:00:00+00:00"  # 本地 08:00 起点
+
+
 def test_cached_data_source_caches_none_results():
     calls = {"n": 0}
 
@@ -156,7 +186,8 @@ def test_day_row_active_and_blank_hours():
     row = day_row("2026-12-08", {"total_ms": 1000, "attention_ms": 500, "event_count": 1, "by_hour_ms": by_hour})
     assert row["weekday"] == 1  # 2026-12-08 是周二
     assert row["active_hours"] == 1 and row["blank_hours"] == 23
-    assert len(row["by_hour"]) == 24
+    assert len(row["by_hour"]) == 24 and len(row["by_hour_attention"]) == 24
+    assert row["by_hour_attention"] == [0] * 24  # 未提供 attention 桶 → 全 0
 
 
 def test_day_row_tolerates_short_by_hour():
@@ -165,16 +196,28 @@ def test_day_row_tolerates_short_by_hour():
 
 
 def test_build_weekday_hour_accumulates_by_weekday():
+    def _row(day, hour, total, att):
+        by = [0] * 24
+        by[hour] = total
+        att_by = [0] * 24
+        att_by[hour] = att
+        return day_row(day, {"by_hour_ms": by, "by_hour_attention_ms": att_by})
+
     rows = [
-        day_row("2026-12-07", {"by_hour_ms": [0] * 5 + [1000]}),  # 周一 5 点
-        day_row("2026-12-14", {"by_hour_ms": [0] * 5 + [2000]}),  # 周一 5 点
-        day_row("2026-12-08", {"by_hour_ms": [0] * 9 + [3000]}),  # 周二 9 点
+        _row("2026-12-07", 5, 1000, 400),  # 周一 5 点
+        _row("2026-12-14", 5, 2000, 600),  # 周一 5 点
+        _row("2026-12-08", 9, 3000, 100),  # 周二 9 点
     ]
-    out = build_weekday_hour(rows)
-    assert out["matrix"][0][5] == 3000  # 周一累计
-    assert out["matrix"][1][9] == 3000
-    assert out["max_ms"] == 3000
+    out = build_weekday_hour(rows)  # 默认 attention
+    assert out["metric"] == "attention"
+    assert out["matrix"][0][5] == 1000  # 周一累计 400+600
+    assert out["matrix"][1][9] == 100
+    assert out["max_ms"] == 1000
     assert out["weekdays"][0] == "周一"
+
+    total = build_weekday_hour(rows, key="by_hour")
+    assert total["metric"] == "total"
+    assert total["matrix"][0][5] == 3000 and total["max_ms"] == 3000
 
 
 def test_top_groups_limit_and_defaults():

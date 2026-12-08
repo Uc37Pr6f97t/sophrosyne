@@ -41,6 +41,8 @@ class FakeSource:
         self.calls.append((ts_from, ts_to, group_by))
         by_hour = [0] * 24
         by_hour[10] = 120_000
+        by_hour_att = [0] * 24
+        by_hour_att[10] = 60_000
         return {
             "ts_from": ts_from,
             "ts_to": ts_to,
@@ -53,6 +55,7 @@ class FakeSource:
                 {"key": "runoob.com", "total_ms": 0, "attention_ms": 0, "count": 1},
             ],
             "by_hour_ms": by_hour,
+            "by_hour_attention_ms": by_hour_att,
         }
 
     def report(self, day):
@@ -122,7 +125,7 @@ def test_days_default_range_and_shape():
     row = body["days"][0]
     assert row["day"] == "2026-11-09"
     assert row["attention_ms"] == 60_000
-    assert len(row["by_hour"]) == 24
+    assert len(row["by_hour"]) == 24 and len(row["by_hour_attention"]) == 24
     assert row["active_hours"] == 1 and row["blank_hours"] == 23
 
 
@@ -140,10 +143,18 @@ def test_heatmap_matrix_shape():
     assert body["hours"] == list(range(24))
     assert body["weekdays"] == ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
     assert len(body["matrix"]) == 7 and all(len(row) == 24 for row in body["matrix"])
-    # 12-01 与 12-08 都是周二 → 周二 10 点累加两次
-    assert body["matrix"][1][10] == 240_000
-    assert body["max_ms"] == 240_000
-    assert sum(sum(r) for r in body["matrix"]) == 8 * 120_000
+    assert body["metric"] == "attention"  # 默认页面停留口径（S-17 后）
+    # 12-01 与 12-08 都是周二 → 周二 10 点累加两次；每天 attention 10 点 = 60000
+    assert body["matrix"][1][10] == 120_000
+    assert body["max_ms"] == 120_000
+    assert sum(sum(r) for r in body["matrix"]) == 8 * 60_000
+
+
+def test_heatmap_total_metric():
+    body = _client().get("/api/heatmap?from=2026-12-01&to=2026-12-08&metric=total").json()
+    assert body["metric"] == "total"
+    assert body["matrix"][1][10] == 240_000  # 全部事件口径
+    assert _client().get("/api/heatmap?metric=nope").status_code == 400
 
 
 def test_range_groups_and_naming():

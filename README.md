@@ -89,6 +89,7 @@ sophrosyne/
 - **扩展连接**（host/port/token）：扩展弹窗填写。**扩展采集策略/上限**：连上后由服务端 hello ack 下发。
 - **面板 / LLM**：`panel` 段（端口、token、CSRF 头、缓存与区间默认值）与 `llm` 段（`provider` 默认 `none`）。
   启用 LLM 的步骤见 [`docs/配置说明.md`](docs/配置说明.md) §6；**密钥只走环境变量**（`api_key_env` 指向的变量名），不写配置文件。
+- **切日口径**：`report.tz_offset_hours`（默认 +8）+ `report.day_start_hour`（0–23，默认 0=自然日；设 8 则当地 08:00→次日 08:00 为一天，夜班凌晨归前一天）。聚合、MCP 与面板统一按此口径。
 
 ## 数据与隐私
 
@@ -141,15 +142,13 @@ starlette + jinja2（面板）· ECharts + htmx（本地 vendor）· MV3 扩展�
 
 **报告 / MCP**
 - [ ] TODO：`report.freeze` 无调用者——`working → frozen` 的冻结时机未定（S-20261208-19 部分）
-- [ ] TODO：`Service.list_days()` 按 UTC 切日，与 `day_bounds_utc`(+08:00) 不一致（S-20261208-18）
 - [ ] TODO：MCP `report://{day}` 只读资源未实现；`mcp_server.TOOL_SPECS` 与 `main.py._log()` 是死代码
-- [ ] TODO：`src/summarize/CONTRACT.md` §5 仍把「服务不产叙事」与 `origin` 语义列为冻结区，需属主同步（S-20261208-24）
 
 **LLM / 面板**
 - [ ] TODO：`llm_cache` 落 SQLite（需迁移四件套；当前进程内缓存）（S-20261208-20）
 - [ ] TODO：`embed()` 已实现但无消费方
 - [ ] TODO：面板 CSRF 仅校验头存在性，未做每会话令牌；`panel.token` 默认为空
-- [ ] TODO：`Aggregator.matrix()` 消除面板按天取数的 N+1（S-20261208-10）；`by_hour_ms` 按 `duration_kind` 拆分（S-20261208-17）
+- [ ] TODO：`Aggregator.matrix()` 消除面板按天取数的 N+1（S-20261208-10）
 
 **工程**
 - [ ] TODO：测试覆盖偏斜——`receiver` / `service` / `report` / `template_report` / MCP 工具层 / 扩展 JS 尚无单测

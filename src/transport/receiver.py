@@ -18,6 +18,7 @@ from core.double_buffer import DoubleBuffer
 from core.events import Event
 from core.writer import EventWriter
 from transport.protocol import (
+    PROTOCOL_VERSION,
     EventMsg,
     HeartbeatMsg,
     HelloMsg,
@@ -64,7 +65,8 @@ class Receiver:
                 if isinstance(msg, HelloMsg):
                     source = msg.source
                     log.info("hello: source=%s ver=%s", msg.source, msg.ext_version)
-                    ack = {"type": "ack", "hello": True, "v": 2, "ext_config": self.ext_policy}
+                    ack = {"type": "ack", "hello": True, "v": PROTOCOL_VERSION,
+                           "ext_config": self.ext_policy}
                     await ws.send(json.dumps(ack))
                 elif isinstance(msg, HeartbeatMsg):
                     self.last_heartbeat = time.time()

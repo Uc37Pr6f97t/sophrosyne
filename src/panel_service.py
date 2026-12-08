@@ -136,7 +136,11 @@ def main() -> None:
     rt = load_panel_runtime()
     setup_logging("panel", rt.storage.logs_dir, rt.logging)
 
-    source = ServiceDataSource(Service(rt.storage.db_path, rt.report), rt.report.tz_offset_hours)
+    source = ServiceDataSource(
+        Service(rt.storage.db_path, rt.report),
+        rt.report.tz_offset_hours,
+        rt.report.day_start_hour,
+    )
     if rt.panel.cache_ttl_s > 0:
         source = CachedDataSource(source, rt.panel.cache_ttl_s)  # type: ignore[assignment]
     namer = build_namer(rt.llm)
